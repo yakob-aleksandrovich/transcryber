@@ -14,6 +14,7 @@
   --accent: #f0a73a;             /* buttons, links, focus, highlights */
   --accent-text: #1b1306;        /* text on an amber button */
   --accent-soft: #3a3428;        /* dropzone hover */
+  --topbar-line: #8f6a35;        /* line under the top bar (bronze) */
   --disabled: #454c56;           /* disabled button (e.g. Transcribe, no file yet) */
   --disabled-text: #aaa597;
   --hover: #ffd24a;              /* outline buttons fill yellow on hover */
@@ -41,7 +42,7 @@ body {
 .topbar {
   background: var(--topbar);
   color: var(--topbar-text);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--topbar-line);
   padding: 18px 0;
   margin-bottom: 28px;
 }
