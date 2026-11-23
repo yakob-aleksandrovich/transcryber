@@ -19,6 +19,9 @@
   finishes.
 - **Frontend:** a single static page in `app/static/` (login, upload, progress,
   list, view, download, copy, delete).
+- **Paragraphs:** `app/paragraphs.py` groups sentences into paragraphs when a
+  transcript is shown or downloaded, so nothing extra is stored. A paragraph ends
+  after a pause (only visible with `whisper.vad_filter` on) or after 6 sentences.
 - **Container:** [Wolfi](https://github.com/wolfi-dev/os) base image, pinned by
   digest for a small CVE surface; runs as nonroot. See the comments in the
   `Dockerfile` for details.
@@ -75,7 +78,7 @@ All `/api/*` routes except `login` need a session cookie.
 | GET    | `/api/jobs/{id}`                   | Job status (owner only)      |
 | GET    | `/api/transcripts`                 | List your transcripts        |
 | GET    | `/api/transcripts/{id}`            | Full transcript (owner only) |
-| GET    | `/api/transcripts/{id}/download`   | Download as `.txt`           |
+| GET    | `/api/transcripts/{id}/download`   | Download as `.txt`; `?format=paragraphs` (default) or `block` |
 | DELETE | `/api/transcripts/{id}`            | Delete a transcript          |
 | GET    | `/api/status`                      | Model and device info        |
 

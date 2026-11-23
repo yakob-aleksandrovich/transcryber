@@ -52,6 +52,9 @@ WHISPER_MODEL = _whisper.get("model", "small")
 WHISPER_DEVICE = _whisper.get("device", "cpu")
 WHISPER_COMPUTE_TYPE = _whisper.get("compute_type", "int8")
 WHISPER_BEAM_SIZE = int(_whisper.get("beam_size", 5))
+# Skip silence before transcribing. This also makes real pauses visible as gaps
+# between segments, which paragraph splitting uses (app/paragraphs.py).
+WHISPER_VAD_FILTER = bool(_whisper.get("vad_filter", True))
 
 # --- HuggingFace -----------------------------------------------------------
 _hf = _raw.get("huggingface") or {}

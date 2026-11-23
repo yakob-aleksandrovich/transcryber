@@ -19,6 +19,7 @@ whisper:
   device: cpu            # cpu | cuda
   compute_type: int8     # int8 (cpu) | float16 (gpu)
   beam_size: 5
+  vad_filter: true       # skip silence; also used to find paragraph breaks
 
 huggingface:
   token: ""              # optional; for gated/private models or higher rate limits

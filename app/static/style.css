@@ -185,4 +185,20 @@ button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); out
   font-family: inherit;
   color: var(--text);
 }
-.viewer-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.viewer-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+/* Amber border like the outline buttons next to it. The native arrow sits too
+   close to the edge, so it is replaced by our own (stroke = --accent; CSS
+   variables can't be used inside a data: URL). */
+.viewer-format {
+  font: inherit;
+  font-size: 1rem;               /* same height as the buttons */
+  padding: 9px 36px 9px 14px;
+  background: var(--bg) no-repeat right 14px center / 12px 8px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23f0a73a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  color: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  appearance: none;
+  cursor: pointer;
+}
+.viewer-format:focus-visible { outline: 2px solid var(--accent); border-color: var(--accent); }

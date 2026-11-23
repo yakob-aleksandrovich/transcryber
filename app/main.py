@@ -9,7 +9,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
@@ -18,6 +18,7 @@ from . import config, storage
 from .auth import authenticate, current_user, seed_users
 from .config import DATA_DIR
 from .db import init_db
+from .paragraphs import split_paragraphs
 from .transcribe import UnsupportedMediaError, get_model_info, transcribe_file
 
 logging.basicConfig(
@@ -163,6 +164,7 @@ def get_transcript(tid: str, user: dict = Depends(current_user)):
     rec = storage.load_transcript(user["id"], tid)
     if not rec:
         raise HTTPException(status_code=404, detail="Transcript not found")
+    rec["paragraphs"] = split_paragraphs(rec["segments"], rec["text"] or "")
     return rec
 
 
@@ -174,13 +176,21 @@ def delete_transcript(tid: str, user: dict = Depends(current_user)):
 
 
 @app.get("/api/transcripts/{tid}/download")
-def download_transcript(tid: str, user: dict = Depends(current_user)):
+def download_transcript(
+    tid: str,
+    format: str = Query("paragraphs", pattern="^(paragraphs|block)$"),
+    user: dict = Depends(current_user),
+):
+    """Download as text: `paragraphs` (blank line between) or `block` (one block)."""
     rec = storage.load_transcript(user["id"], tid)
     if not rec:
         raise HTTPException(status_code=404, detail="Transcript not found")
+    text = rec["text"] or ""
+    if format == "paragraphs":
+        text = "\n\n".join(split_paragraphs(rec["segments"], text))
     stem = Path(rec.get("original_name") or tid).stem
     return PlainTextResponse(
-        rec["text"],
+        text,
         headers={"Content-Disposition": f'attachment; filename="{stem}.txt"'},
     )
 

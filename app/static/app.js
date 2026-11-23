@@ -15,6 +15,7 @@ const emptyEl = $("empty");
 
 let selectedFile = null;
 let currentViewerId = null;
+let currentRecord = null; // transcript shown in the viewer
 
 // ---- Auth / view switching --------------------------------------------
 function showLogin() {
@@ -233,14 +234,30 @@ async function openViewer(id) {
   currentViewerId = id;
   $("viewer-title").textContent = rec.original_name || "Transcript";
   $("viewer-meta").textContent = fmtMeta(rec);
-  $("viewer-text").textContent = rec.text || "(empty)";
-  $("viewer-download").href = `/api/transcripts/${id}/download`;
+  currentRecord = rec;
+  renderViewerText();
   $("viewer").hidden = false;
 }
+
+// Show the text in the chosen format; Copy and Download follow the same choice.
+function renderViewerText() {
+  const rec = currentRecord;
+  if (!rec) return;
+  const format = $("viewer-format").value;
+  const text =
+    format === "paragraphs" && rec.paragraphs?.length
+      ? rec.paragraphs.join("\n\n")
+      : rec.text;
+  $("viewer-text").textContent = text || "(empty)";
+  $("viewer-download").href = `/api/transcripts/${rec.id}/download?format=${format}`;
+}
+
+$("viewer-format").addEventListener("change", renderViewerText);
 
 function closeViewer() {
   $("viewer").hidden = true;
   currentViewerId = null;
+  currentRecord = null;
   disarmDelete();
 }
 

@@ -138,7 +138,14 @@ def transcribe_file(path: str) -> dict:
     """
     check_has_audio(path)
     model = get_model()
-    segments, info = model.transcribe(path, beam_size=config.WHISPER_BEAM_SIZE)
+    segments, info = model.transcribe(
+        path,
+        beam_size=config.WHISPER_BEAM_SIZE,
+        vad_filter=config.WHISPER_VAD_FILTER,
+        # faster-whisper waits for 2 s of silence by default; 1 s also catches
+        # normal pauses between paragraphs.
+        vad_parameters={"min_silence_duration_ms": 1000},
+    )
 
     seg_list = []
     texts = []

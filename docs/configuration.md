@@ -26,6 +26,7 @@ whisper:
   device: cpu                     # cpu | cuda
   compute_type: int8              # int8 (cpu) | float16 (gpu)
   beam_size: 5                    # lower = faster, slightly less accurate
+  vad_filter: true                # skip silence; helps paragraph breaks
 
 huggingface:
   token: ""                       # optional, see below
@@ -88,6 +89,10 @@ Other `whisper` settings:
 - `device`: `cpu` (default) or `cuda` for an NVIDIA GPU.
 - `compute_type`: `int8` for CPU, `float16` for GPU.
 - `beam_size`: default 5. Lower is faster and slightly less accurate.
+- `vad_filter`: default `true`. Finds the parts of the audio with speech and
+  skips the silence before transcribing. The pauses it finds are used to place
+  paragraph breaks. Set it to `false` if quiet speech is being left out of
+  transcripts; paragraphs then follow the sentence count only.
 
 The current model and device are shown at `/api/status`.
 

@@ -68,6 +68,13 @@
       <p id="viewer-meta" class="muted"></p>
       <pre id="viewer-text" class="viewer-text"></pre>
       <div class="viewer-actions">
+        <!-- "Format" is a heading in the open list, not a choice. -->
+        <select id="viewer-format" class="viewer-format" aria-label="Format">
+          <optgroup label="Format">
+            <option value="paragraphs" selected>Paragraphs</option>
+            <option value="block">Single block</option>
+          </optgroup>
+        </select>
         <a id="viewer-download" class="btn outline" href="#">Download</a>
         <button id="viewer-copy" class="btn outline" type="button">Copy</button>
         <button id="viewer-delete" class="btn outline" type="button">Delete</button>
