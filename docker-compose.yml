@@ -12,6 +12,10 @@
 # Or with the bundled MySQL (see docs/configuration.md):
 #   docker compose --profile bundled-db up -d --build
 #
+# With an Ollama server for paragraph splitting (local testing; see
+# docs/operations.md), set paragraphs.ollama_url: "http://ollama:11434" and run:
+#   docker compose --profile ollama up -d --build
+#
 # Create a user:
 #   docker compose exec transcryber python -m app.cli create-user alice
 #
@@ -62,7 +66,28 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # Ollama for paragraph splitting (embeddings) — opt in with:
+  #   docker compose --profile ollama up
+  # Meant for local testing. In production run Ollama as its own service and
+  # set paragraphs.ollama_url to its address. No host port: only the app can
+  # reach it, at http://ollama:11434. The app downloads the model on startup.
+  ollama:
+    image: ollama/ollama:0.40.17
+    container_name: transcryber-ollama
+    profiles: ["ollama"]
+    environment:
+      - OLLAMA_MAX_LOADED_MODELS=1   # one model in memory at a time
+    volumes:
+      - ollama:/root/.ollama        # downloaded models
+    mem_limit: 6g                    # a model that doesn't fit stops only Ollama
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
 volumes:
   data:
   models:
   mysql-data:
+  ollama:

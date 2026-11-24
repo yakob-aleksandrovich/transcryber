@@ -56,6 +56,16 @@ WHISPER_BEAM_SIZE = int(_whisper.get("beam_size", 5))
 # between segments, which paragraph splitting uses (app/paragraphs.py).
 WHISPER_VAD_FILTER = bool(_whisper.get("vad_filter", True))
 
+# --- Paragraphs ------------------------------------------------------------
+# Paragraph splitting with an embedding model served by Ollama (app/ollama.py).
+# Empty URL: no Ollama, paragraphs use the heuristic (app/paragraphs.py).
+_para = _raw.get("paragraphs") or {}
+PARAGRAPHS_OLLAMA_URL = (_para.get("ollama_url") or "").rstrip("/")
+PARAGRAPHS_EMBEDDING_MODEL = _para.get("embedding_model") or "bge-m3"
+# How long Ollama keeps the model loaded after the last request: a duration
+# like "5m", 0 to unload at once, or -1 to keep it loaded.
+PARAGRAPHS_KEEP_ALIVE = _para.get("keep_alive", "5m")
+
 # --- HuggingFace -----------------------------------------------------------
 _hf = _raw.get("huggingface") or {}
 HF_TOKEN = _hf.get("token") or None

@@ -19,9 +19,13 @@
   finishes.
 - **Frontend:** a single static page in `app/static/` (login, upload, progress,
   list, view, download, copy, delete).
-- **Paragraphs:** `app/paragraphs.py` groups sentences into paragraphs when a
-  transcript is shown or downloaded, so nothing extra is stored. A paragraph ends
-  after a pause (only visible with `whisper.vad_filter` on) or after 6 sentences.
+- **Paragraphs:** `app/paragraphs.py` splits the text into sentences and groups
+  them into paragraphs. With `paragraphs.ollama_url` set, an embedding model
+  (via Ollama, `app/ollama.py`) finds where the meaning shifts; the break
+  positions are saved in `transcripts.paragraph_breaks` (JSON). Without it, or
+  when Ollama is down, a heuristic is used when the transcript is shown: a
+  paragraph ends after a pause (only visible with `whisper.vad_filter` on) or
+  after 6 sentences. A break never falls inside a sentence.
 - **Container:** [Wolfi](https://github.com/wolfi-dev/os) base image, pinned by
   digest for a small CVE surface; runs as nonroot. See the comments in the
   `Dockerfile` for details.

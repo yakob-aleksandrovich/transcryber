@@ -68,6 +68,29 @@ automatically at startup. You see lines like
 **Back up the database before you update.** A database update cannot be undone
 by going back to an older version of the app.
 
+## Ollama for paragraphs
+
+Paragraph splitting with embeddings (see
+[configuration.md](configuration.md#paragraphs-optional)) needs an
+[Ollama](https://ollama.com) server. Run it as its own container and set its
+URL as `paragraphs.ollama_url`. Other apps can use the same Ollama server.
+
+- **Memory:** `bge-m3` needs about 1.3 GB while loaded. Ollama unloads it after
+  `keep_alive` (default 5 minutes) with no requests. An idle Ollama uses about
+  100 MB.
+- **Limits:** if other apps load bigger models in the same Ollama, set a memory
+  limit on its container and `OLLAMA_MAX_LOADED_MODELS=1`. A model that does
+  not fit then only stops Ollama, not the whole server.
+- **Network:** Ollama has no login. Do not publish its port to the internet;
+  keep it on an internal network that only your apps can reach.
+- **Model download:** Transcryber downloads the model into Ollama at startup
+  if it is missing, so Ollama needs internet access once and a volume for
+  `/root/.ollama` so the model is kept.
+
+For local testing, `docker-compose.yml` has an `ollama` service. Start it with
+`docker compose --profile ollama up -d` and set
+`ollama_url: "http://ollama:11434"`.
+
 ## Processing
 
 Transcription runs in a background worker, **one file at a time**. Other uploads

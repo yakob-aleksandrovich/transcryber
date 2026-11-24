@@ -21,6 +21,14 @@ whisper:
   beam_size: 5
   vad_filter: true       # skip silence; also used to find paragraph breaks
 
+# Paragraph splitting (optional). With an Ollama URL, an embedding model finds
+# where the topic or speaker changes. Without one, a simple heuristic is used
+# (pauses and sentence count). See docs/configuration.md.
+paragraphs:
+  ollama_url: ""         # e.g. http://ollama:11434 ; empty = heuristic only
+  embedding_model: bge-m3  # multilingual; downloaded into Ollama on startup if missing
+  keep_alive: 5m         # how long Ollama keeps the model loaded after use (0 = unload at once)
+
 huggingface:
   token: ""              # optional; for gated/private models or higher rate limits
 

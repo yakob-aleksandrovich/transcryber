@@ -11,7 +11,14 @@ def _iso(dt):
 
 
 def save_transcript(
-    user_id, original_name, text, language, duration, segments, processing_seconds=None
+    user_id,
+    original_name,
+    text,
+    language,
+    duration,
+    segments,
+    processing_seconds=None,
+    paragraph_breaks=None,
 ) -> dict:
     tid = uuid.uuid4().hex
     with SessionLocal() as session:
@@ -24,6 +31,7 @@ def save_transcript(
             processing_seconds=processing_seconds,
             text=text,
             segments=json.dumps(segments, ensure_ascii=False),
+            paragraph_breaks=json.dumps(paragraph_breaks) if paragraph_breaks else None,
         )
         session.add(rec)
         session.commit()
@@ -70,7 +78,16 @@ def load_transcript(user_id, tid) -> dict | None:
             "processing_seconds": r.processing_seconds,
             "text": r.text,
             "segments": json.loads(r.segments) if r.segments else [],
+            "paragraph_breaks": json.loads(r.paragraph_breaks) if r.paragraph_breaks else None,
         }
+
+
+def set_paragraph_breaks(user_id, tid, paragraph_breaks) -> None:
+    with SessionLocal() as session:
+        session.query(Transcript).filter(
+            Transcript.id == tid, Transcript.user_id == user_id
+        ).update({Transcript.paragraph_breaks: json.dumps(paragraph_breaks)})
+        session.commit()
 
 
 def delete_transcript(user_id, tid) -> bool:

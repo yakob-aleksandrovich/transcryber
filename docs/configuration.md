@@ -28,6 +28,11 @@ whisper:
   beam_size: 5                    # lower = faster, slightly less accurate
   vad_filter: true                # skip silence; helps paragraph breaks
 
+paragraphs:                       # optional, see below
+  ollama_url: ""                  # e.g. http://ollama:11434
+  embedding_model: bge-m3
+  keep_alive: 5m
+
 huggingface:
   token: ""                       # optional, see below
 
@@ -95,6 +100,40 @@ Other `whisper` settings:
   transcripts; paragraphs then follow the sentence count only.
 
 The current model and device are shown at `/api/status`.
+
+## Paragraphs (optional)
+
+Transcripts are shown and downloaded in paragraphs. There are two ways to find
+the paragraph breaks:
+
+- **Embeddings (recommended):** an embedding model finds the points where the
+  topic or the speaker changes. This needs an [Ollama](https://ollama.com)
+  server, which runs as its own container. Transcryber only needs its URL.
+- **Heuristic (default):** a paragraph ends after a pause or after 6 sentences.
+  It needs nothing extra, but the breaks often fall in odd places.
+
+Settings, under `paragraphs:`:
+
+- `ollama_url`: the address of the Ollama server, for example
+  `http://ollama:11434`. Empty (the default): use the heuristic.
+- `embedding_model`: default `bge-m3`, a multilingual model (about 1.2 GB on
+  disk and in memory while loaded). At startup Transcryber asks Ollama to
+  download it if it is missing. This is done once and can take a few minutes.
+- `keep_alive`: default `5m`. How long Ollama keeps the model in memory after
+  the last request. `0` unloads it at once (each use then takes about 2 seconds
+  longer); `-1` keeps it loaded.
+
+How it works:
+
+- The breaks are worked out **once**, right after transcription (about 2
+  seconds for a few minutes of speech), and saved with the transcript.
+- Transcripts made earlier get their breaks the first time they are opened.
+- If Ollama is down, the heuristic is used, nothing is saved, and Transcryber
+  tries again later (at most once a minute).
+- If you change `embedding_model`, breaks are worked out again with the new
+  model when a transcript is next opened.
+
+For running Ollama, see [operations.md](operations.md#ollama-for-paragraphs).
 
 ## HuggingFace token (optional)
 

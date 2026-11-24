@@ -85,6 +85,9 @@ class Transcript(Base):
     processing_seconds = Column(Float)
     text = Column(LongText)
     segments = Column(LongText)  # JSON-encoded list of segment dicts
+    # JSON: where paragraphs start, from the embedding model (app/paragraphs.py).
+    # NULL until worked out; then the heuristic is used. Added in 0004.
+    paragraph_breaks = Column(Text)
 
     user = relationship("User", back_populates="transcripts")
 

@@ -14,11 +14,10 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import config, storage
+from . import config, ollama, paragraphs, storage
 from .auth import authenticate, current_user, seed_users
 from .config import DATA_DIR
 from .db import init_db
-from .paragraphs import split_paragraphs
 from .transcribe import UnsupportedMediaError, get_model_info, transcribe_file
 
 logging.basicConfig(
@@ -47,6 +46,7 @@ app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, same_site="lax")
 def _startup():
     init_db()
     seed_users(config.USERS)
+    ollama.start_ensure_model()
 
 
 # One worker: process a single file at a time so a low-resource box isn't swamped.
@@ -72,6 +72,13 @@ def _run_job(job_id: str, audio_path: str, original_name: str, user_id: int) -> 
             len(result["text"]),
             processing_seconds,
         )
+        # Paragraph breaks from the embedding model; None means the heuristic
+        # is used for now and the transcript gets them on a later view.
+        try:
+            breaks = paragraphs.compute_breaks(result["segments"], result["text"])
+        except Exception:  # noqa: BLE001 - never lose a transcript over paragraphs
+            logger.exception("Job %s: paragraph breaks failed; using the heuristic.", job_id)
+            breaks = None
         record = storage.save_transcript(
             user_id=user_id,
             original_name=original_name,
@@ -80,6 +87,7 @@ def _run_job(job_id: str, audio_path: str, original_name: str, user_id: int) -> 
             duration=result["duration"],
             segments=result["segments"],
             processing_seconds=processing_seconds,
+            paragraph_breaks=breaks,
         )
         with jobs_lock:
             jobs[job_id].update(status="done", transcript_id=record["id"])
@@ -164,8 +172,29 @@ def get_transcript(tid: str, user: dict = Depends(current_user)):
     rec = storage.load_transcript(user["id"], tid)
     if not rec:
         raise HTTPException(status_code=404, detail="Transcript not found")
-    rec["paragraphs"] = split_paragraphs(rec["segments"], rec["text"] or "")
+    rec["paragraphs"], rec["paragraph_method"] = _paragraphs(user["id"], rec)
     return rec
+
+
+def _paragraphs(user_id: int, rec: dict) -> tuple[list[str], str]:
+    """Paragraphs for a transcript, working out and saving breaks if needed.
+
+    Transcripts made before embeddings were set up (or while Ollama was down)
+    get their breaks here, on first view. If that fails, the heuristic is used.
+    """
+    segments, text = rec["segments"], rec["text"] or ""
+    breaks = rec.pop("paragraph_breaks", None)
+    if paragraphs.is_current(breaks, segments, text):
+        return paragraphs.split_paragraphs(segments, text, breaks)
+    try:
+        new = paragraphs.compute_breaks(segments, text)
+    except Exception:  # noqa: BLE001 - a view must not fail over paragraphs
+        logger.exception("Paragraph breaks failed for %s; using the heuristic.", rec["id"])
+        new = None
+    if new:
+        storage.set_paragraph_breaks(user_id, rec["id"], new)
+        breaks = new
+    return paragraphs.split_paragraphs(segments, text, breaks)
 
 
 @app.delete("/api/transcripts/{tid}")
@@ -187,7 +216,7 @@ def download_transcript(
         raise HTTPException(status_code=404, detail="Transcript not found")
     text = rec["text"] or ""
     if format == "paragraphs":
-        text = "\n\n".join(split_paragraphs(rec["segments"], text))
+        text = "\n\n".join(_paragraphs(user["id"], rec)[0])
     stem = Path(rec.get("original_name") or tid).stem
     return PlainTextResponse(
         text,
