@@ -33,12 +33,16 @@ paragraphs:                       # optional, see below
   embedding_model: bge-m3
   keep_alive: 5m
 
+telegram:                         # optional, see below
+  bot_token: ""
+
 huggingface:
   token: ""                       # optional, see below
 
 users:                            # optional, see user-management.md
   - username: alice
     password_hash: "$2b$12$...."
+    telegram_id: 123456789        # optional, see Telegram bot below
 ```
 
 ## Secret key
@@ -134,6 +138,52 @@ How it works:
   model when a transcript is next opened.
 
 For running Ollama, see [operations.md](operations.md#ollama-for-paragraphs).
+
+## Telegram bot (optional)
+
+Users can send a voice message, an audio file or a video to a Telegram bot.
+The bot replies with the transcript, in paragraphs. A short transcript comes
+back as a message; a long one (over about 4000 characters) comes back as a
+`.txt` file. The transcript is also saved in the user's history in the web app.
+
+Set it up:
+
+1. In Telegram, talk to [@BotFather](https://t.me/BotFather), send `/newbot`
+   and follow the steps. You get a **bot token**.
+2. Put the token in `config.yaml` as `telegram.bot_token`. It is a secret: who
+   has it controls the bot.
+3. Each person who may use the bot sends it any message. The bot answers with
+   their **Telegram ID** (a number). Add it as `telegram_id` to that person's
+   entry in the `users:` list:
+
+   ```yaml
+   telegram:
+     bot_token: "..."
+
+   users:
+     - username: alice
+       password_hash: "$2b$12$...."
+       telegram_id: 123456789
+   ```
+
+4. Restart the app. The log shows `Telegram bot @<name> is running`.
+
+Good to know:
+
+- Only users in the `users:` list with a `telegram_id` can use the bot.
+  Everyone else gets a polite refusal that shows their ID. Users made only with
+  the CLI must be added to the list to use the bot (see
+  [user-management.md](user-management.md)).
+- Each Telegram ID can belong to one user only.
+- The bot asks Telegram for new messages itself ("long polling"), so the app
+  needs **no public URL** and no open port. Only outgoing HTTPS to
+  `api.telegram.org` is needed.
+- Telegram lets a bot download files of **at most 20 MB**. The bot tells the
+  user when a file is too big; bigger files go through the web app.
+- Bot files wait in the same queue as web uploads (one file at a time).
+- Only one running copy of the app may use a given bot token. A second copy, or
+  a webhook set on the token, makes Telegram refuse the polling (the log shows
+  an error with code 409).
 
 ## HuggingFace token (optional)
 

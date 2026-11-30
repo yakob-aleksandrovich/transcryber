@@ -70,6 +70,14 @@ PARAGRAPHS_KEEP_ALIVE = _para.get("keep_alive", "5m")
 _hf = _raw.get("huggingface") or {}
 HF_TOKEN = _hf.get("token") or None
 
+# --- Telegram bot ----------------------------------------------------------
+# Optional. With a bot token, the app polls Telegram for audio messages and
+# replies with the transcript (app/telegram.py). Who may use the bot is set per
+# user in the users list below (telegram_id).
+_tg = _raw.get("telegram") or {}
+TELEGRAM_BOT_TOKEN = (_tg.get("bot_token") or "").strip() or None
+
 # --- Preseeded users -------------------------------------------------------
-# List of {username, password_hash}; usernames plaintext, passwords bcrypt hashes.
+# List of {username, password_hash, telegram_id?}; usernames plaintext, passwords
+# bcrypt hashes. telegram_id (optional) lets that user use the Telegram bot.
 USERS = _raw.get("users") or []

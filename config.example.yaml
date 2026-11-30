@@ -29,6 +29,12 @@ paragraphs:
   embedding_model: bge-m3  # multilingual; downloaded into Ollama on startup if missing
   keep_alive: 5m         # how long Ollama keeps the model loaded after use (0 = unload at once)
 
+# Telegram bot (optional). Users send audio to the bot and get the transcript
+# back. Empty bot_token = bot off. Who may use the bot is set per user with
+# telegram_id in the users list below. See docs/configuration.md.
+telegram:
+  bot_token: ""          # from @BotFather; keep it secret
+
 huggingface:
   token: ""              # optional; for gated/private models or higher rate limits
 
@@ -41,6 +47,10 @@ huggingface:
 # password is updated to match the hash here. Users NOT listed are left untouched
 # (never deleted). You can still add/remove users at runtime with the CLI, but a
 # user listed here will have its password reset to this hash on the next restart.
+#
+# telegram_id (optional): lets this user use the Telegram bot; their bot
+# transcripts are saved to this account.
 users: []
   # - username: alice
   #   password_hash: "$2b$12$REPLACE_WITH_A_REAL_BCRYPT_HASH_FROM_hash-password"
+  #   telegram_id: 123456789

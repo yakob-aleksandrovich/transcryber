@@ -38,7 +38,11 @@ docker compose exec transcryber python -m app.cli hash-password        # print a
 users:
   - username: alice
     password_hash: "$2b$12$...."
+    telegram_id: 123456789   # optional: lets alice use the Telegram bot
 ```
+
+`telegram_id` is optional. See
+[configuration.md](configuration.md#telegram-bot-optional) for the bot.
 
 On **every startup**:
 
