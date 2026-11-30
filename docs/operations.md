@@ -85,7 +85,13 @@ URL as `paragraphs.ollama_url`. Other apps can use the same Ollama server.
   keep it on an internal network that only your apps can reach.
 - **Model download:** Transcryber downloads the model into Ollama at startup
   if it is missing, so Ollama needs internet access once and a volume for
-  `/root/.ollama` so the model is kept.
+  `$HOME/.ollama` (`/root/.ollama` in the official image) so the model is kept.
+- **Non-root:** to run Ollama as a non-root user (e.g. `-u 65532:65532`), set
+  `HOME` to a path that user owns, for example `-e HOME=/ollama` with the volume
+  at `/ollama/.ollama`. Setting `OLLAMA_MODELS` alone is not enough: Ollama also
+  writes a key pair to `$HOME/.ollama`. A new named volume on that path is
+  owned by root, so `chown -R 65532:65532` it once (the compose file does this
+  with an `ollama-init` service).
 
 For local testing, `docker-compose.yml` has an `ollama` service. Start it with
 `docker compose --profile ollama up -d` and set

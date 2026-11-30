@@ -71,20 +71,46 @@ services:
   # Meant for local testing. In production run Ollama as its own service and
   # set paragraphs.ollama_url to its address. No host port: only the app can
   # reach it, at http://ollama:11434. The app downloads the model on startup.
+  #
+  # Runs as nonroot (65532), like a hardened deploy. Ollama keeps its models and
+  # key pair in $HOME/.ollama, so HOME points to a path that is not /root.
   ollama:
     image: ollama/ollama:0.40.17
     container_name: transcryber-ollama
     profiles: ["ollama"]
+    user: "65532:65532"
     environment:
+      - HOME=/ollama
       - OLLAMA_MAX_LOADED_MODELS=1   # one model in memory at a time
     volumes:
-      - ollama:/root/.ollama        # downloaded models
+      - ollama:/ollama/.ollama      # downloaded models + key pair
+    depends_on:
+      ollama-init:
+        condition: service_completed_successfully
     mem_limit: 6g                    # a model that doesn't fit stops only Ollama
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     restart: unless-stopped
+
+  # One-shot: gives the ollama volume to 65532 before Ollama starts. Needed
+  # because a new named volume on a path the image does not have is owned by
+  # root, and older volumes have files owned by root. Only CAP_CHOWN is kept.
+  ollama-init:
+    image: ollama/ollama:0.40.17     # same image: no extra download
+    profiles: ["ollama"]
+    user: "0:0"
+    entrypoint: ["chown", "-R", "65532:65532", "/ollama/.ollama"]
+    volumes:
+      - ollama:/ollama/.ollama
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
 
 volumes:
   data:
