@@ -26,6 +26,10 @@
   when Ollama is down, a heuristic is used when the transcript is shown: a
   paragraph ends after a pause (only visible with `whisper.vad_filter` on) or
   after 6 sentences. A break never falls inside a sentence.
+- **Subtitles:** `app/subtitles.py` builds SRT and WebVTT from the saved
+  Whisper segments when they are asked for (nothing extra is stored). A long
+  segment is split into cues of at most 2 lines of 42 characters; times inside
+  a segment are shared out by number of characters, so they are estimates.
 - **Container:** [Wolfi](https://github.com/wolfi-dev/os) base image, pinned by
   digest for a small CVE surface; runs as nonroot. See the comments in the
   `Dockerfile` for details.
@@ -82,7 +86,7 @@ All `/api/*` routes except `login` need a session cookie.
 | GET    | `/api/jobs/{id}`                   | Job status (owner only)      |
 | GET    | `/api/transcripts`                 | List your transcripts        |
 | GET    | `/api/transcripts/{id}`            | Full transcript (owner only) |
-| GET    | `/api/transcripts/{id}/download`   | Download as `.txt`; `?format=paragraphs` (default) or `block` |
+| GET    | `/api/transcripts/{id}/download`   | Download; `?format=paragraphs` (default) or `block` as `.txt`, `srt` or `vtt` as subtitles |
 | DELETE | `/api/transcripts/{id}`            | Delete a transcript          |
 | GET    | `/api/status`                      | Model and device info        |
 

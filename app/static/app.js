@@ -239,17 +239,38 @@ async function openViewer(id) {
   $("viewer").hidden = false;
 }
 
+const SUBTITLE_FORMATS = new Set(["srt", "vtt"]);
+
 // Show the text in the chosen format; Copy and Download follow the same choice.
-function renderViewerText() {
+// Subtitles are built by the server, fetched once per format and kept.
+async function renderViewerText() {
   const rec = currentRecord;
   if (!rec) return;
   const format = $("viewer-format").value;
-  const text =
-    format === "paragraphs" && rec.paragraphs?.length
-      ? rec.paragraphs.join("\n\n")
-      : rec.text;
-  $("viewer-text").textContent = text || "(empty)";
   $("viewer-download").href = `/api/transcripts/${rec.id}/download?format=${format}`;
+  let text;
+  if (SUBTITLE_FORMATS.has(format)) {
+    rec.subtitles ??= {};
+    if (rec.subtitles[format] === undefined) {
+      $("viewer-text").textContent = "Loading…";
+      try {
+        const res = await api(`/api/transcripts/${rec.id}/download?format=${format}`);
+        if (!res.ok) throw new Error();
+        rec.subtitles[format] = await res.text();
+      } catch {
+        if (currentRecord === rec) $("viewer-text").textContent = "(could not load subtitles)";
+        return;
+      }
+    }
+    // The viewer may have been closed or switched while loading.
+    if (currentRecord !== rec || $("viewer-format").value !== format) return;
+    text = rec.subtitles[format];
+  } else if (format === "paragraphs" && rec.paragraphs?.length) {
+    text = rec.paragraphs.join("\n\n");
+  } else {
+    text = rec.text;
+  }
+  $("viewer-text").textContent = text || "(empty)";
 }
 
 $("viewer-format").addEventListener("change", renderViewerText);

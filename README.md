@@ -15,6 +15,8 @@ service and no paid API. The speech recognition is
 - **Use it in many languages:** Whisper detects the spoken language by itself.
 - **Keep your transcripts private:** each person signs in with their own account
   and sees only their own transcripts.
+- **Get subtitles:** download a transcript as SRT or WebVTT subtitles, with
+  times, to use with the video.
 - **Keep, copy, download or delete** each transcript. The uploaded file itself is
   deleted as soon as the transcript is ready.
 

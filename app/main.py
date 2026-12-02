@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import config, jobs, ollama, storage, telegram
+from . import config, jobs, ollama, storage, subtitles, telegram
 from .auth import authenticate, current_user, seed_users
 from .db import init_db
 from .transcribe import get_model_info
@@ -114,23 +114,36 @@ def delete_transcript(tid: str, user: dict = Depends(current_user)):
     return {"deleted": tid}
 
 
+# Subtitle formats: (builder, file extension, media type).
+SUBTITLE_FORMATS = {
+    "srt": (subtitles.to_srt, "srt", "application/x-subrip; charset=utf-8"),
+    "vtt": (subtitles.to_vtt, "vtt", "text/vtt"),
+}
+
+
 @app.get("/api/transcripts/{tid}/download")
 def download_transcript(
     tid: str,
-    format: str = Query("paragraphs", pattern="^(paragraphs|block)$"),
+    format: str = Query("paragraphs", pattern="^(paragraphs|block|srt|vtt)$"),
     user: dict = Depends(current_user),
 ):
-    """Download as text: `paragraphs` (blank line between) or `block` (one block)."""
+    """Download as text (`paragraphs` or `block`) or subtitles (`srt` or `vtt`)."""
     rec = storage.load_transcript(user["id"], tid)
     if not rec:
         raise HTTPException(status_code=404, detail="Transcript not found")
-    text = rec["text"] or ""
-    if format == "paragraphs":
-        text = "\n\n".join(jobs.transcript_paragraphs(user["id"], rec)[0])
     stem = Path(rec.get("original_name") or tid).stem
+    ext, media_type = "txt", "text/plain"
+    if format in SUBTITLE_FORMATS:
+        build, ext, media_type = SUBTITLE_FORMATS[format]
+        text = build(rec["segments"])
+    elif format == "paragraphs":
+        text = "\n\n".join(jobs.transcript_paragraphs(user["id"], rec)[0])
+    else:
+        text = rec["text"] or ""
     return PlainTextResponse(
         text,
-        headers={"Content-Disposition": f'attachment; filename="{stem}.txt"'},
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{stem}.{ext}"'},
     )
 
 
