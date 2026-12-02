@@ -2,7 +2,7 @@
 
 Settings live in config.yaml (path overridable via the CONFIG_FILE env var,
 which is the only env var the app itself reads). The file holds all app settings
-plus a preseeded users list. See config.example.yaml.
+plus the first admin account. See config.example.yaml.
 
 Infra paths (DATA_DIR, HF_HOME) remain environment-driven because they describe
 where the container stores things, not application behaviour.
@@ -28,7 +28,7 @@ def _load_raw() -> dict:
         return data
     logger.warning(
         "Config file '%s' not found — using built-in defaults (SQLite, no "
-        "preseeded users, ephemeral SECRET_KEY).",
+        "admin, ephemeral SECRET_KEY).",
         path,
     )
     return {}
@@ -73,11 +73,14 @@ HF_TOKEN = _hf.get("token") or None
 # --- Telegram bot ----------------------------------------------------------
 # Optional. With a bot token, the app polls Telegram for audio messages and
 # replies with the transcript (app/telegram.py). Who may use the bot is set per
-# user in the users list below (telegram_id).
+# user (Telegram ID), in the web app's user manager.
 _tg = _raw.get("telegram") or {}
 TELEGRAM_BOT_TOKEN = (_tg.get("bot_token") or "").strip() or None
 
-# --- Preseeded users -------------------------------------------------------
-# List of {username, password_hash, telegram_id?}; usernames plaintext, passwords
-# bcrypt hashes. telegram_id (optional) lets that user use the Telegram bot.
+# --- Users -----------------------------------------------------------------
+# Users live in the database and are managed in the web app (or the CLI).
+# ADMIN: {username, password_hash}; created if missing, always made an admin.
+ADMIN = _raw.get("admin") or {}
+# Old style list of {username, password_hash, telegram_id?}. Imported into the
+# database once (app/users.py), then ignored.
 USERS = _raw.get("users") or []

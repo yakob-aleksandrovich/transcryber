@@ -31,26 +31,23 @@ paragraphs:
 
 # Telegram bot (optional). Users send audio to the bot and get the transcript
 # back. Empty bot_token = bot off. Who may use the bot is set per user with
-# telegram_id in the users list below. See docs/configuration.md.
+# a Telegram ID on their account (Users page, for admins). See docs/configuration.md.
 telegram:
   bot_token: ""          # from @BotFather; keep it secret
 
 huggingface:
   token: ""              # optional; for gated/private models or higher rate limits
 
-# Preseeded users. Usernames are plaintext; passwords are BCRYPT HASHES.
-# Generate a hash (then paste it below) with:
-#   docker compose exec transcryber python -m app.cli hash-password
-#   # or locally:  python -m app.cli hash-password
-#
-# On every startup: a listed user is created if missing, and an existing user's
-# password is updated to match the hash here. Users NOT listed are left untouched
-# (never deleted). You can still add/remove users at runtime with the CLI, but a
-# user listed here will have its password reset to this hash on the next restart.
-#
-# telegram_id (optional): lets this user use the Telegram bot; their bot
-# transcripts are saved to this account.
-users: []
-  # - username: alice
-  #   password_hash: "$2b$12$REPLACE_WITH_A_REAL_BCRYPT_HASH_FROM_hash-password"
-  #   telegram_id: 123456789
+# First admin. Users are managed in the web app (Users, for admins) or with the
+# CLI; they are stored in the database. On every startup this user is created
+# if missing (with this password hash) and made an admin again if needed. An
+# existing user's password is never changed from here.
+# Generate a password hash (bcrypt) with:
+#   docker compose run --rm transcryber python -m app.cli hash-password
+admin:
+  username: ""           # e.g. admin ; empty = no admin from config
+  password_hash: ""      # "$2b$12$..." from hash-password
+
+# Old installs: a "users:" list here (username, password_hash, telegram_id) is
+# copied into the database once, on the first start of this version, and then
+# ignored. After that you can remove it.

@@ -30,47 +30,6 @@ def authenticate(username: str, password: str) -> dict | None:
     return None
 
 
-def seed_users(users: list[dict]) -> None:
-    """Preseed users from config: create if missing, update password if changed.
-
-    Never deletes users. `users` is a list of {username, password_hash} where the
-    hash is a bcrypt string generated with `python -m app.cli hash-password`.
-    """
-    created = updated = skipped = 0
-    with SessionLocal() as session:
-        for entry in users:
-            username = (entry or {}).get("username")
-            password_hash = (entry or {}).get("password_hash")
-            if not username or not password_hash:
-                logger.warning("Skipping invalid user entry in config: %r", entry)
-                skipped += 1
-                continue
-            if not str(password_hash).startswith("$2"):
-                logger.warning(
-                    "User '%s': password_hash does not look like a bcrypt hash "
-                    "($2...). Did you paste a plaintext password? Skipping.",
-                    username,
-                )
-                skipped += 1
-                continue
-
-            existing = session.query(User).filter(User.username == username).first()
-            if existing is None:
-                session.add(User(username=username, password_hash=password_hash))
-                created += 1
-            elif existing.password_hash != password_hash:
-                existing.password_hash = password_hash
-                updated += 1
-        session.commit()
-    logger.info(
-        "User seeding from config: %d created, %d updated, %d skipped "
-        "(existing users not listed are left untouched).",
-        created,
-        updated,
-        skipped,
-    )
-
-
 def current_user(request: Request) -> dict:
     """FastAPI dependency: require a logged-in user or raise 401."""
     uid = request.session.get("user_id")
@@ -78,5 +37,13 @@ def current_user(request: Request) -> dict:
         with SessionLocal() as session:
             user = session.get(User, uid)
             if user:
-                return {"id": user.id, "username": user.username}
+                return {"id": user.id, "username": user.username, "is_admin": bool(user.is_admin)}
     raise HTTPException(status_code=401, detail="Not authenticated")
+
+
+def require_admin(request: Request) -> dict:
+    """FastAPI dependency: require a logged-in admin (401 / 403 otherwise)."""
+    user = current_user(request)
+    if not user["is_admin"]:
+        raise HTTPException(status_code=403, detail="Only an admin can do this")
+    return user

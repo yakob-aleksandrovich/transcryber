@@ -1,16 +1,18 @@
 """Transcryber — a local audio transcription web app with user accounts."""
 
+import hashlib
 import logging
 import secrets
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import config, jobs, ollama, storage, subtitles, telegram
-from .auth import authenticate, current_user, seed_users
+from . import config, jobs, ollama, storage, subtitles, telegram, users
+from .auth import authenticate, current_user, require_admin
 from .db import init_db
 from .transcribe import get_model_info
 
@@ -37,7 +39,8 @@ app.add_middleware(SessionMiddleware, secret_key=SECRET_KEY, same_site="lax")
 @app.on_event("startup")
 def _startup():
     init_db()
-    seed_users(config.USERS)
+    users.import_config_users(config.USERS)
+    users.ensure_admin(config.ADMIN)
     ollama.start_ensure_model()
     telegram.start()
 
@@ -62,7 +65,59 @@ async def logout(request: Request):
 
 @app.get("/api/me")
 def me(user: dict = Depends(current_user)):
-    return {"username": user["username"]}
+    return {"username": user["username"], "is_admin": user["is_admin"]}
+
+
+@app.exception_handler(users.UserError)
+def _user_error(_request: Request, exc: users.UserError):
+    return JSONResponse(status_code=exc.status, content={"detail": str(exc)})
+
+
+class PasswordChange(BaseModel):
+    old_password: str
+    new_password: str
+
+
+@app.post("/api/me/password")
+def change_password(body: PasswordChange, user: dict = Depends(current_user)):
+    users.change_own_password(user["id"], body.old_password, body.new_password)
+    return {"ok": True}
+
+
+# ---- User manager (admins only) ----------------------------------------
+class NewUser(BaseModel):
+    username: str
+    password: str
+    telegram_id: str | int | None = None
+    is_admin: bool = False
+
+
+class UserChange(BaseModel):
+    # Only the fields that are sent are changed.
+    telegram_id: str | int | None = None
+    password: str | None = None
+    is_admin: bool | None = None
+
+
+@app.get("/api/users")
+def list_users(_admin: dict = Depends(require_admin)):
+    return users.list_users()
+
+
+@app.post("/api/users", status_code=201)
+def create_user(body: NewUser, _admin: dict = Depends(require_admin)):
+    return users.create_user(body.username, body.password, body.telegram_id, body.is_admin)
+
+
+@app.patch("/api/users/{user_id}")
+def update_user(user_id: int, body: UserChange, admin: dict = Depends(require_admin)):
+    changes = body.model_dump(exclude_unset=True)
+    return users.update_user(user_id, admin["id"], **changes)
+
+
+@app.delete("/api/users/{user_id}")
+def delete_user(user_id: int, admin: dict = Depends(require_admin)):
+    return {"deleted": users.delete_user(user_id, admin["id"])}
 
 
 # ---- Transcription routes (all owner-scoped) ---------------------------
@@ -155,6 +210,17 @@ def status(user: dict = Depends(current_user)):
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 
+def _static_version(name: str) -> str:
+    """Short hash of a static file, so its URL changes when the file does."""
+    data = (BASE_DIR / "static" / name).read_bytes()
+    return hashlib.sha256(data).hexdigest()[:12]
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
-    return (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
+    # Browsers may cache style.css and app.js; a version in the URL makes
+    # them fetch the new file after an update. The page itself is not cached.
+    html = (BASE_DIR / "static" / "index.html").read_text(encoding="utf-8")
+    for name in ("style.css", "app.js"):
+        html = html.replace(f"/static/{name}", f"/static/{name}?v={_static_version(name)}")
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})

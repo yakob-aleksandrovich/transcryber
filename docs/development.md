@@ -12,8 +12,13 @@
   transcribing, the app checks that the file has an audio stream and rejects it
   with a clear message if not.
 - **Auth:** signed session cookies (Starlette `SessionMiddleware`); passwords
-  hashed with bcrypt. Every `/api/*` route except `login` needs a signed-in user.
-- **Storage:** SQLAlchemy models (`users`, `transcripts`) on MySQL or SQLite,
+  hashed with bcrypt. Every `/api/*` route except `login` needs a signed-in user;
+  `/api/users*` needs an admin.
+- **Users:** `app/users.py` holds the user rules (shared by the API and the
+  CLI): at least one admin, no deleting yourself, unique Telegram IDs. At
+  startup it creates the `admin:` user from config and imports the old
+  `users:` list once (recorded in the `app_meta` table).
+- **Storage:** SQLAlchemy models (`users`, `transcripts`, `app_meta`) on MySQL or SQLite,
   with Alembic migrations (see below).
   Each transcript belongs to one user. The uploaded file is deleted when the job
   finishes.
@@ -81,7 +86,12 @@ All `/api/*` routes except `login` need a session cookie.
 |--------|------------------------------------|------------------------------|
 | POST   | `/api/login`                       | Sign in                      |
 | POST   | `/api/logout`                      | Sign out                     |
-| GET    | `/api/me`                          | Current user                 |
+| GET    | `/api/me`                          | Current user (name, admin or not) |
+| POST   | `/api/me/password`                 | Change your own password (needs the old one) |
+| GET    | `/api/users`                       | List users (admin)           |
+| POST   | `/api/users`                       | Create a user (admin)        |
+| PATCH  | `/api/users/{id}`                  | Change Telegram ID, admin role or password (admin) |
+| DELETE | `/api/users/{id}`                  | Delete a user and their transcripts (admin) |
 | POST   | `/api/transcribe`                  | Upload a file, start a job   |
 | GET    | `/api/jobs/{id}`                   | Job status (owner only)      |
 | GET    | `/api/transcripts`                 | List your transcripts        |
@@ -96,7 +106,7 @@ All `/api/*` routes except `login` need a session cookie.
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp config.example.yaml config.yaml       # defaults to a local SQLite file
-python -m app.cli create-user alice      # or list users in config.yaml
+python -m app.cli create-user alice --admin   # or set admin: in config.yaml
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 

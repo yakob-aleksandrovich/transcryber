@@ -14,6 +14,8 @@
       <span class="spacer"></span>
       <span id="user-box" class="user-box" hidden>
         <span id="username"></span>
+        <button id="users-btn" class="link-btn light" type="button" hidden>Users</button>
+        <button id="account-btn" class="link-btn light" type="button">Account</button>
         <button id="logout-btn" class="link-btn light" type="button">Log out</button>
       </span>
     </div>
@@ -83,6 +85,55 @@
         <button id="viewer-copy" class="btn outline" type="button">Copy</button>
         <button id="viewer-delete" class="btn outline" type="button">Delete</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Account: change your own password -->
+  <div id="account" class="viewer" hidden>
+    <div class="viewer-box narrow">
+      <div class="viewer-head">
+        <h3>Change password</h3>
+        <button id="account-close" class="link-btn" type="button">Close</button>
+      </div>
+      <form id="account-form" class="form">
+        <label>Current password<input id="acc-old" type="password" autocomplete="current-password" required /></label>
+        <label>New password<input id="acc-new" type="password" autocomplete="new-password" minlength="12" required /></label>
+        <label>Repeat new password<input id="acc-new2" type="password" autocomplete="new-password" minlength="12" required /></label>
+        <div class="form-actions"><button type="submit">Change password</button></div>
+        <p class="muted note">At least 12 characters, with an uppercase letter, a lowercase letter and a digit.</p>
+        <p id="account-msg" class="error" hidden></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- User manager (admins only) -->
+  <div id="users" class="viewer" hidden>
+    <div class="viewer-box">
+      <div class="viewer-head">
+        <h3 id="users-title">Users</h3>
+        <button id="users-close" class="link-btn" type="button">Close</button>
+      </div>
+
+      <div id="users-list-view" class="users-body">
+        <ul id="users-list" class="transcript-list"></ul>
+        <div class="form-actions"><button id="user-add" type="button">Add user</button></div>
+      </div>
+
+      <form id="user-form" class="form users-body" hidden>
+        <label id="uf-username-row">Username<input id="uf-username" type="text" autocomplete="off" maxlength="255" /></label>
+        <label><span id="uf-password-label">Password</span><input id="uf-password" type="password" autocomplete="new-password" /></label>
+        <label>Repeat password<input id="uf-password2" type="password" autocomplete="new-password" /></label>
+        <p id="uf-password-note" class="muted note" hidden></p>
+        <label>Telegram ID (optional)<input id="uf-telegram" type="text" inputmode="numeric" autocomplete="off" placeholder="e.g. 123456789" /></label>
+        <label class="check"><input id="uf-admin" type="checkbox" /> Admin (can manage users)</label>
+        <p id="uf-msg" class="error" hidden></p>
+        <div class="form-actions">
+          <button type="submit" id="uf-save">Save</button>
+          <button type="button" id="uf-cancel" class="btn outline">Cancel</button>
+          <span class="spacer"></span>
+          <button type="button" id="uf-delete" class="btn outline" hidden>Delete user</button>
+        </div>
+      </form>
     </div>
   </div>
 

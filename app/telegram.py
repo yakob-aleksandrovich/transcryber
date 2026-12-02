@@ -1,8 +1,8 @@
 """Telegram bot: send audio to the bot, get the transcript back.
 
-Uses long polling (getUpdates), so the app needs no public URL. Only users in
-the config users list with a telegram_id may use the bot; their transcripts
-are saved to their own account and also show up in the web UI.
+Uses long polling (getUpdates), so the app needs no public URL. Only users
+with a Telegram ID (set in the user manager) may use the bot; their
+transcripts are saved to their own account and also show up in the web UI.
 
 Files go through the normal job queue (app/jobs.py), one at a time, together
 with web uploads. The Bot API lets a bot download files of at most 20 MB.
@@ -17,8 +17,7 @@ from pathlib import Path
 
 import requests
 
-from . import config, jobs, storage
-from .db import SessionLocal, User
+from . import config, jobs, storage, users
 
 logger = logging.getLogger("transcryber.telegram")
 
@@ -88,36 +87,6 @@ def _send_document(
     _call("sendDocument", http_timeout=120, files=files, **params)
 
 
-# ---- Users -------------------------------------------------------------
-def _user_map() -> dict[int, str]:
-    """Telegram user ID -> Transcryber username, from the config users list."""
-    out: dict[int, str] = {}
-    for entry in config.USERS:
-        entry = entry or {}
-        username, tg_id = entry.get("username"), entry.get("telegram_id")
-        if not username or tg_id in (None, ""):
-            continue
-        try:
-            tg_id = int(tg_id)
-        except (TypeError, ValueError):
-            logger.warning("User '%s': telegram_id %r is not a number; skipping.", username, tg_id)
-            continue
-        if tg_id in out:
-            logger.warning(
-                "User '%s': telegram_id %s is already used by '%s'; skipping.",
-                username, tg_id, out[tg_id],
-            )
-            continue
-        out[tg_id] = str(username)
-    return out
-
-
-def _account_id(username: str) -> int | None:
-    with SessionLocal() as session:
-        user = session.query(User).filter(User.username == username).first()
-        return user.id if user else None
-
-
 # ---- Messages ----------------------------------------------------------
 def _media(message: dict) -> tuple[dict, str] | None:
     """Return (file object, file name) for a message with audio, else None."""
@@ -133,13 +102,14 @@ def _media(message: dict) -> tuple[dict, str] | None:
     return None
 
 
-def _handle_message(message: dict, users: dict[int, str]) -> None:
+def _handle_message(message: dict) -> None:
     chat_id = message["chat"]["id"]
     msg_id = message.get("message_id")
     sender = (message.get("from") or {}).get("id")
 
-    username = users.get(sender)
-    if username is None:
+    # Looked up for every message, so changes in the user manager apply at once.
+    account = users.by_telegram_id(sender) if sender else None
+    if account is None:
         logger.info("Telegram: refused a message from unknown user %s.", sender)
         _send_text(
             chat_id,
@@ -153,16 +123,7 @@ def _handle_message(message: dict, users: dict[int, str]) -> None:
         _send_text(chat_id, HELP_TEXT)
         return
     file_obj, filename = media
-
-    user_id = _account_id(username)
-    if user_id is None:
-        logger.warning(
-            "Telegram user %s belongs to '%s', but that account does not exist "
-            "(check its password_hash in config).",
-            sender, username,
-        )
-        _send_text(chat_id, "Your Transcryber account is not set up yet. Ask the administrator.", msg_id)
-        return
+    user_id, username = account["id"], account["username"]
 
     size = file_obj.get("file_size") or 0
     if size > MAX_DOWNLOAD_BYTES:
@@ -231,14 +192,15 @@ def _reply_with_result(chat_id: int, msg_id: int | None, user_id: int, job: dict
 
 # ---- Polling -----------------------------------------------------------
 def _poll_forever() -> None:
-    users = _user_map()
     try:
         me = _call("getMe")
     except TelegramError as exc:
         logger.error("Telegram bot not started: %s", exc)
         return
     logger.info(
-        "Telegram bot @%s is running for %d user(s).", me.get("username"), len(users)
+        "Telegram bot @%s is running for %d user(s).",
+        me.get("username"),
+        users.telegram_user_count(),
     )
 
     offset = None
@@ -269,7 +231,7 @@ def _poll_forever() -> None:
             if not message:
                 continue
             try:
-                _handle_message(message, users)
+                _handle_message(message)
             except Exception as exc:  # noqa: BLE001 - one bad message must not stop the bot
                 logger.error("Telegram: could not handle a message: %s", _redact(str(exc)))
                 try:

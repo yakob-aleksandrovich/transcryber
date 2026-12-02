@@ -15,6 +15,8 @@ from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import (
+    BigInteger,
+    Boolean,
     Column,
     DateTime,
     Float,
@@ -22,6 +24,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     create_engine,
     inspect,
 )
@@ -58,11 +61,17 @@ LongText = Text().with_variant(MEDIUMTEXT(), "mysql", "mariadb")
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("telegram_id", name="uq_users_telegram_id"),)
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     username = Column(String(255), unique=True, nullable=False, index=True)
     password_hash = Column(String(255), nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    # Admins manage users in the web app. Added in 0005.
+    is_admin = Column(Boolean, nullable=False, default=False, server_default="0")
+    # Telegram user ID that may use the bot for this account (optional).
+    # Telegram IDs can be larger than 32 bits. Added in 0005.
+    telegram_id = Column(BigInteger, nullable=True)
 
     transcripts = relationship(
         "Transcript", back_populates="user", cascade="all, delete-orphan"
@@ -90,6 +99,15 @@ class Transcript(Base):
     paragraph_breaks = Column(Text)
 
     user = relationship("User", back_populates="transcripts")
+
+
+class AppMeta(Base):
+    """Small key/value store for app state, e.g. one-time startup steps."""
+
+    __tablename__ = "app_meta"
+
+    key = Column(String(64), primary_key=True)
+    value = Column(Text)
 
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent / "migrations"

@@ -58,10 +58,12 @@ docker compose up -d --build
 **4. Create your first user**
 
 ```bash
-docker compose exec transcryber python -m app.cli create-user <your-name>
+docker compose exec transcryber python -m app.cli create-user <your-name> --admin
 ```
 
-It asks for a password twice.
+It asks for a password twice. As an admin you can add more users in the web
+app, under **Users**. (Or set an `admin:` entry in `config.yaml`; see
+[User management](docs/user-management.md).)
 
 **5. Open it**
 
@@ -91,8 +93,8 @@ limit so video files fit. See [Running in production](docs/operations.md).
 
 - [Configuration](docs/configuration.md): database (SQLite or MySQL), speech
   model size and accuracy, all `config.yaml` settings.
-- [User management](docs/user-management.md): add, list and remove users, change
-  passwords, or define users in `config.yaml`.
+- [User management](docs/user-management.md): the Users page for admins, the
+  first admin in `config.yaml`, the CLI, and passwords.
 - [Running in production](docs/operations.md): security, reverse proxy, upload
   size, data and backups.
 - [Development](docs/development.md): how it works, the HTTP API, and running

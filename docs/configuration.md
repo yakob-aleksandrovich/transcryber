@@ -12,7 +12,7 @@ The only other settings are:
 - `CONFIG_FILE`, to load the config from another path.
 
 If `config.yaml` is missing, the app falls back to safe defaults: SQLite, no
-users, and a temporary `secret_key` (everyone is signed out on each restart; the
+admin, and a temporary `secret_key` (everyone is signed out on each restart; the
 app logs a warning).
 
 ## Full example
@@ -39,10 +39,9 @@ telegram:                         # optional, see below
 huggingface:
   token: ""                       # optional, see below
 
-users:                            # optional, see user-management.md
-  - username: alice
-    password_hash: "$2b$12$...."
-    telegram_id: 123456789        # optional, see Telegram bot below
+admin:                            # first admin, see user-management.md
+  username: admin
+  password_hash: "$2b$12$...."
 ```
 
 ## Secret key
@@ -152,27 +151,16 @@ Set it up:
    and follow the steps. You get a **bot token**.
 2. Put the token in `config.yaml` as `telegram.bot_token`. It is a secret: who
    has it controls the bot.
-3. Each person who may use the bot sends it any message. The bot answers with
-   their **Telegram ID** (a number). Add it as `telegram_id` to that person's
-   entry in the `users:` list:
-
-   ```yaml
-   telegram:
-     bot_token: "..."
-
-   users:
-     - username: alice
-       password_hash: "$2b$12$...."
-       telegram_id: 123456789
-   ```
-
-4. Restart the app. The log shows `Telegram bot @<name> is running`.
+3. Restart the app. The log shows `Telegram bot @<name> is running`.
+4. Each person who may use the bot sends it any message. The bot answers with
+   their **Telegram ID** (a number). An admin enters it on that person's
+   account under **Users** in the web app (or with
+   `app.cli create-user --telegram-id`). It works at once, without a restart.
 
 Good to know:
 
-- Only users in the `users:` list with a `telegram_id` can use the bot.
-  Everyone else gets a polite refusal that shows their ID. Users made only with
-  the CLI must be added to the list to use the bot (see
+- Only users with a Telegram ID on their account can use the bot. Everyone
+  else gets a polite refusal that shows their ID (see
   [user-management.md](user-management.md)).
 - Each Telegram ID can belong to one user only.
 - The bot asks Telegram for new messages itself ("long polling"), so the app

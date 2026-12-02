@@ -25,11 +25,15 @@ function showLogin() {
   $("model-info").textContent = "";
 }
 
-function showApp(username) {
+let me = null; // signed-in user: {username, is_admin}
+
+function showApp(user) {
+  me = user;
   $("login").hidden = true;
   $("app").hidden = false;
   $("user-box").hidden = false;
-  $("username").textContent = username;
+  $("username").textContent = user.username;
+  $("users-btn").hidden = !user.is_admin;
 }
 
 $("login-form").addEventListener("submit", async (e) => {
@@ -58,6 +62,9 @@ $("login-form").addEventListener("submit", async (e) => {
 
 $("logout-btn").addEventListener("click", async () => {
   await fetch("/api/logout", { method: "POST" });
+  closeAccount();
+  closeUsers();
+  closeViewer();
   showLogin();
 });
 
@@ -69,6 +76,40 @@ async function api(url, opts) {
     throw new Error("Session expired — please sign in again.");
   }
   return res;
+}
+
+// The error message from a failed API call, for showing to the user.
+async function errorText(res, fallback) {
+  const data = await res.json().catch(() => ({}));
+  if (typeof data.detail === "string") return data.detail;
+  if (res.status === 422) return "Please check the form.";
+  return fallback || "Something went wrong.";
+}
+
+// A button that needs two clicks: the first arms it for a few seconds and
+// changes its label; only a second click within that time runs `action`.
+// Returns a function that disarms the button.
+const CONFIRM_MS = 4000;
+function twoClick(btn, confirmLabel, action) {
+  const label = btn.textContent;
+  let timer = null;
+  const disarm = () => {
+    clearTimeout(timer);
+    timer = null;
+    btn.classList.remove("armed");
+    btn.textContent = label;
+  };
+  btn.addEventListener("click", async () => {
+    if (!btn.classList.contains("armed")) {
+      btn.classList.add("armed");
+      btn.textContent = confirmLabel;
+      timer = setTimeout(disarm, CONFIRM_MS);
+      return;
+    }
+    disarm();
+    await action();
+  });
+  return disarm;
 }
 
 // ---- File selection ----------------------------------------------------
@@ -297,33 +338,212 @@ $("viewer-copy").addEventListener("click", async () => {
   }
 });
 
-// Delete needs two clicks: the first arms the button for a few seconds and
-// changes its label; only a second click within that time deletes.
-const deleteBtn = $("viewer-delete");
-const DELETE_LABEL = deleteBtn.textContent;
-const DELETE_CONFIRM_MS = 4000;
-let deleteTimer = null;
-
-function disarmDelete() {
-  clearTimeout(deleteTimer);
-  deleteTimer = null;
-  deleteBtn.classList.remove("armed");
-  deleteBtn.textContent = DELETE_LABEL;
-}
-
-deleteBtn.addEventListener("click", async () => {
+const disarmDelete = twoClick($("viewer-delete"), "Click again to delete", async () => {
   if (!currentViewerId) return;
-  if (!deleteBtn.classList.contains("armed")) {
-    deleteBtn.classList.add("armed");
-    deleteBtn.textContent = "Click again to delete";
-    deleteTimer = setTimeout(disarmDelete, DELETE_CONFIRM_MS);
-    return;
-  }
-  disarmDelete();
   await api(`/api/transcripts/${currentViewerId}`, { method: "DELETE" });
   closeViewer();
   await loadTranscripts();
 });
+
+// ---- Account: change own password ------------------------------------
+function showFormMessage(el, text, ok = false) {
+  el.textContent = text;
+  el.classList.toggle("error", !ok);
+  el.classList.toggle("muted", ok);
+  el.hidden = false;
+}
+
+function openAccount() {
+  $("account-form").reset();
+  $("account-msg").hidden = true;
+  $("account").hidden = false;
+  $("acc-old").focus();
+}
+
+function closeAccount() {
+  $("account").hidden = true;
+  $("account-form").reset();
+}
+
+$("account-btn").addEventListener("click", openAccount);
+$("account-close").addEventListener("click", closeAccount);
+$("account").addEventListener("click", (e) => {
+  if (e.target === $("account")) closeAccount();
+});
+
+$("account-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("account-msg");
+  if ($("acc-new").value !== $("acc-new2").value) {
+    showFormMessage(msg, "The new passwords are not the same.");
+    return;
+  }
+  try {
+    const res = await api("/api/me/password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        old_password: $("acc-old").value,
+        new_password: $("acc-new").value,
+      }),
+    });
+    if (!res.ok) throw new Error(await errorText(res, "Could not change the password."));
+    $("account-form").reset();
+    showFormMessage(msg, "Your password has been changed.", true);
+  } catch (err) {
+    showFormMessage(msg, err.message);
+  }
+});
+
+// ---- User manager (admins only) ---------------------------------------
+const PASSWORD_RULE =
+  "At least 12 characters, with an uppercase letter, a lowercase letter and a digit.";
+let editingUser = null; // user being edited; null when adding a new one
+
+function openUsers() {
+  showUserList();
+  $("users").hidden = false;
+  loadUsers();
+}
+
+function closeUsers() {
+  $("users").hidden = true;
+  disarmUserDelete();
+  editingUser = null;
+}
+
+$("users-btn").addEventListener("click", openUsers);
+$("users-close").addEventListener("click", closeUsers);
+$("users").addEventListener("click", (e) => {
+  if (e.target === $("users")) closeUsers();
+});
+
+function showUserList() {
+  disarmUserDelete();
+  editingUser = null;
+  $("users-title").textContent = "Users";
+  $("user-form").hidden = true;
+  $("users-list-view").hidden = false;
+}
+
+async function loadUsers() {
+  const listEl = $("users-list");
+  try {
+    const res = await api("/api/users");
+    if (!res.ok) throw new Error(await errorText(res, "Could not load the users."));
+    const items = await res.json();
+    listEl.innerHTML = "";
+    for (const u of items) {
+      const li = document.createElement("li");
+      li.innerHTML = `<div class="t-name"></div><div class="t-meta"></div>`;
+      const name = li.querySelector(".t-name");
+      name.textContent = u.username;
+      for (const tag of [u.is_admin && "admin", u.username === me?.username && "you"]) {
+        if (!tag) continue;
+        const b = document.createElement("span");
+        b.className = "badge";
+        b.textContent = tag;
+        name.appendChild(b);
+      }
+      const bits = [
+        u.telegram_id ? `Telegram ${u.telegram_id}` : "No Telegram",
+        `${u.transcripts} transcript${u.transcripts === 1 ? "" : "s"}`,
+      ];
+      if (u.created_at) bits.push(`Added ${new Date(u.created_at).toLocaleDateString()}`);
+      li.querySelector(".t-meta").textContent = bits.join(" · ");
+      li.addEventListener("click", () => showUserForm(u));
+      listEl.appendChild(li);
+    }
+  } catch (err) {
+    listEl.innerHTML = "";
+    const li = document.createElement("li");
+    li.className = "error";
+    li.textContent = err.message;
+    listEl.appendChild(li);
+  }
+}
+
+// Show the form to add a user (no argument) or edit one.
+function showUserForm(user = null) {
+  disarmUserDelete();
+  editingUser = user;
+  const isSelf = !!user && user.username === me?.username;
+  $("user-form").reset();
+  $("uf-msg").hidden = true;
+  $("users-title").textContent = user ? `Edit ${user.username}` : "Add user";
+  $("uf-username").value = user ? user.username : "";
+  $("uf-username").disabled = !!user;
+  $("uf-password-label").textContent = user ? "New password" : "Password";
+  $("uf-password").disabled = isSelf;
+  $("uf-password2").disabled = isSelf;
+  const note = $("uf-password-note");
+  note.hidden = false;
+  if (!user) note.textContent = PASSWORD_RULE;
+  else if (isSelf) note.textContent = "Change your own password under Account.";
+  else note.textContent = "Leave empty to keep the current password. " + PASSWORD_RULE;
+  $("uf-telegram").value = user?.telegram_id ?? "";
+  $("uf-admin").checked = !!user?.is_admin;
+  $("uf-admin").disabled = isSelf;
+  $("uf-delete").hidden = !user || isSelf;
+  $("users-list-view").hidden = true;
+  $("user-form").hidden = false;
+  (user ? $("uf-telegram") : $("uf-username")).focus();
+}
+
+$("user-add").addEventListener("click", () => showUserForm());
+$("uf-cancel").addEventListener("click", showUserList);
+
+$("user-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("uf-msg");
+  const password = $("uf-password").value;
+  if (password !== $("uf-password2").value) {
+    showFormMessage(msg, "The passwords are not the same.");
+    return;
+  }
+  const body = {
+    telegram_id: $("uf-telegram").value.trim() || null,
+    is_admin: $("uf-admin").checked,
+  };
+  let url = "/api/users";
+  let method = "POST";
+  if (editingUser) {
+    url = `/api/users/${editingUser.id}`;
+    method = "PATCH";
+    if (password) body.password = password;
+  } else {
+    body.username = $("uf-username").value.trim();
+    body.password = password;
+  }
+  try {
+    const res = await api(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error(await errorText(res, "Could not save the user."));
+    showUserList();
+    await loadUsers();
+  } catch (err) {
+    showFormMessage(msg, err.message);
+  }
+});
+
+const disarmUserDelete = twoClick(
+  $("uf-delete"),
+  "Click again: also deletes their transcripts",
+  async () => {
+    if (!editingUser) return;
+    try {
+      const res = await api(`/api/users/${editingUser.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(await errorText(res, "Could not delete the user."));
+      showUserList();
+      await loadUsers();
+    } catch (err) {
+      showFormMessage($("uf-msg"), err.message);
+    }
+  }
+);
 
 // ---- Init --------------------------------------------------------------
 async function init() {
@@ -333,8 +553,7 @@ async function init() {
     showLogin();
     return;
   }
-  const me = await meRes.json();
-  showApp(me.username);
+  showApp(await meRes.json());
 
   try {
     const res = await api("/api/status");
