@@ -62,7 +62,7 @@ docker compose exec transcryber python -m app.cli create-user <your-name> --admi
 ```
 
 It asks for a password twice. As an admin you can add more users in the web
-app, under **Users**. (Or set an `admin:` entry in `config.yaml`; see
+app, under **Admin → Users** (the cog icon). (Or set an `admin:` entry in `config.yaml`; see
 [User management](docs/user-management.md).)
 
 **5. Open it**

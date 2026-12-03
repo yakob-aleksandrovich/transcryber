@@ -178,7 +178,7 @@ def update_user(
             user.telegram_id = tg_id
         if password:
             if is_self:
-                raise UserError("Change your own password under Account.")
+                raise UserError("Change your own password under Account → Settings.")
             user.password_hash = hash_password(check_password(password))
         if is_admin is not None and bool(is_admin) != bool(user.is_admin):
             if not is_admin:
@@ -234,7 +234,7 @@ def import_config_users(entries: list) -> None:
             if entries:
                 logger.warning(
                     "config.yaml still has a 'users:' list. It is no longer used: "
-                    "users are managed in the web app (Users) or with the CLI. "
+                    "users are managed in the web app (Admin → Users) or with the CLI. "
                     "You can remove the list."
                 )
             return

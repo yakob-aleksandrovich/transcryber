@@ -154,7 +154,7 @@ Set it up:
 3. Restart the app. The log shows `Telegram bot @<name> is running`.
 4. Each person who may use the bot sends it any message. The bot answers with
    their **Telegram ID** (a number). An admin enters it on that person's
-   account under **Users** in the web app (or with
+   account under **Admin → Users** in the web app (or with
    `app.cli create-user --telegram-id`). It works at once, without a restart.
 
 Good to know:

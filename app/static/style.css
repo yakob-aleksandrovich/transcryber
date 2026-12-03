@@ -17,8 +17,8 @@
   --topbar-line: #8f6a35;        /* line under the top bar (bronze) */
   --disabled: #454c56;           /* disabled button (e.g. Transcribe, no file yet) */
   --disabled-text: #aaa597;
-  --hover: #ffd24a;              /* outline buttons fill yellow on hover */
-  --hover-text: #1b1306;
+  --hover: var(--accent);        /* outline buttons fill with their own amber on hover */
+  --hover-text: var(--accent-text);
   --error: #ff8f80;              /* error messages shown as text */
   --overlay: rgba(10, 11, 13, 0.7);
 }
@@ -32,6 +32,7 @@
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 1rem;               /* stated, not left to the browser default */
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
@@ -50,8 +51,7 @@ body {
 .topbar h1 { margin: 0; font-size: 1.5rem; }
 .model-info { font-size: 0.8rem; opacity: 0.85; }
 .spacer { flex: 1; }
-.user-box { font-size: 0.85rem; display: flex; align-items: center; gap: 10px; }
-.link-btn.light { color: var(--topbar-text); text-decoration: underline; }
+.user-box { font-size: 0.85rem; display: flex; align-items: center; gap: 6px; align-self: center; }
 
 .login { max-width: 360px; margin: 60px auto; padding: 0 20px; }
 .login-card {
@@ -81,6 +81,7 @@ body {
 .form label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); }
 .form input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; }
 .form > p { margin: 0; }
+.form-title { margin: 0; font-size: 0.95rem; color: var(--text); }
 .form > p.note { margin-top: -8px; font-size: 0.85rem; }
 .form-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
 .viewer-box.narrow { max-width: 420px; }
@@ -146,6 +147,87 @@ button:disabled { background: var(--disabled); color: var(--disabled-text); curs
 .btn.outline.armed, .btn.outline.armed:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Square buttons with only an icon (Close, Account). The icon is an inline SVG
+   drawn in currentColor. */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+}
+.icon-btn svg { display: block; }
+/* Close: a small amber outline square; fills yellow on hover like the
+   other outline buttons. */
+.close-btn {
+  width: 30px; height: 30px;
+  border-radius: 6px;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+}
+.close-btn svg { width: 12px; height: 12px; }
+.close-btn:hover, .close-btn:focus-visible { background: var(--hover); border-color: var(--hover); color: var(--hover-text); }
+
+/* Top bar icons (Admin cog, Account person) that open a menu. Amber on hover
+   and while their menu is open. */
+.topbar-icon {
+  width: 34px; height: 34px;
+  color: var(--topbar-text);
+  border-radius: 50%;
+}
+.topbar-icon:hover, .topbar-icon:focus-visible, .topbar-icon[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Refresh (transcript list): amber icon; turns once while the list loads. */
+.refresh-btn {
+  width: 34px; height: 34px;
+  color: var(--accent);
+  border-radius: 50%;
+}
+.refresh-btn:hover, .refresh-btn:focus-visible { background: var(--accent-soft); }
+.refresh-btn.loading svg { animation: spin 0.6s linear; }
+@media (prefers-reduced-motion: reduce) {
+  .refresh-btn.loading svg { animation: none; }
+}
+
+/* Drop-down menus under the top bar icons. */
+.menu { position: relative; }
+.menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 20;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+.menu-label {
+  padding: 6px 12px 8px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  white-space: nowrap;
+  user-select: none;
+}
+.menu-label strong { color: var(--text); font-weight: 600; }
+.menu-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+.menu-item:hover, .menu-item:focus-visible { background: var(--accent-soft); color: var(--accent); outline: none; }
+.menu-sep { height: 1px; margin: 6px 4px; background: var(--border); }
+
 .link-btn {
   background: none;
   color: var(--accent);
@@ -153,12 +235,34 @@ button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); out
 }
 
 .progress { display: flex; align-items: center; gap: 12px; margin-top: 16px; color: var(--text); }
-.spinner {
-  width: 20px; height: 20px;
-  border: 3px solid var(--border);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+/* Busy icon while uploading and transcribing: a moving waveform (audio),
+   film strip (video) or scanned picture (image). Only the icon for the
+   current file type is shown. */
+.busy { color: var(--accent); flex: none; }
+.busy svg { width: 30px; height: 20px; }  /* about one line of text high */
+.busy svg { display: none; }
+.busy[data-kind="audio"] .busy-audio,
+.busy[data-kind="video"] .busy-video,
+.busy[data-kind="image"] .busy-image { display: block; }
+.busy-audio rect {
+  fill: currentColor;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wave 0.9s ease-in-out infinite alternate;
+}
+@keyframes wave { from { transform: scaleY(0.2); } to { transform: scaleY(1); } }
+.film-holes rect { fill: currentColor; }
+.film-frames rect { fill: var(--accent-soft); stroke: currentColor; stroke-width: 1; }
+.film-edge { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.film-move { animation: film 0.8s linear infinite; }
+@keyframes film { to { transform: translateX(-16px); } }
+.img-line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.scan-bar { fill: currentColor; }
+.scan-glow { fill: currentColor; opacity: 0.22; }
+.scan-move { animation: scan 1.3s ease-in-out infinite alternate; }
+@keyframes scan { from { transform: translateY(0); } to { transform: translateY(24px); } }
+@media (prefers-reduced-motion: reduce) {
+  .busy-audio rect, .film-move, .scan-move { animation: none; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -213,8 +317,7 @@ button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); out
    close to the edge, so it is replaced by our own (stroke = --accent; CSS
    variables can't be used inside a data: URL). */
 .viewer-format {
-  font: inherit;
-  font-size: 1rem;               /* same height as the buttons */
+  font: inherit;                 /* same text size, so same height, as the buttons */
   padding: 9px 36px 9px 14px;
   background: var(--bg) no-repeat right 14px center / 12px 8px
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23f0a73a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");

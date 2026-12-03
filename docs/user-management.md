@@ -7,7 +7,8 @@ the database. There are three ways to manage them:
 - the **admin CLI**, from the command line;
 - the **`admin:` entry in `config.yaml`**, which creates the first admin.
 
-Every user can change their own password under **Account** in the web app.
+Every user can change their own password under **Account → Settings** (the
+person icon) in the web app.
 
 ## The first admin
 
@@ -36,7 +37,8 @@ leave `password_hash` empty then.
 
 ## Users page (admins)
 
-Admins see **Users** in the top bar. There you can:
+Admins see a cog icon in the top bar: the **Admin** menu. Under
+**Admin → Users** you can:
 
 - **add a user:** a username, a password (typed twice) and, if wanted, a
   Telegram ID and the admin role;
@@ -49,7 +51,7 @@ Some rules keep the app usable:
 
 - you can't delete your own account or take away your own admin role;
 - there is always at least one admin;
-- you change your own password under **Account**, which asks for your current
+- you change your own password under **Account → Settings**, which asks for your current
   password;
 - a password needs at least 12 characters, with at least one uppercase letter,
   one lowercase letter and one digit (other characters are allowed too). It can

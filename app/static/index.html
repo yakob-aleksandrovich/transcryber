@@ -12,12 +12,26 @@
       <h1>Transcryber</h1>
       <span id="model-info" class="model-info"></span>
       <span class="spacer"></span>
-      <span id="user-box" class="user-box" hidden>
-        <span id="username"></span>
-        <button id="users-btn" class="link-btn light" type="button" hidden>Users</button>
-        <button id="account-btn" class="link-btn light" type="button">Account</button>
-        <button id="logout-btn" class="link-btn light" type="button">Log out</button>
-      </span>
+      <div id="user-box" class="user-box" hidden>
+        <!-- Admin menu: only shown to admins. -->
+        <div id="admin-menu" class="menu" hidden>
+          <button id="admin-btn" class="icon-btn topbar-icon" type="button" aria-label="Admin" title="Admin" aria-haspopup="menu" aria-expanded="false" aria-controls="admin-list"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10.08 4.85 L10.50 2.52 L13.50 2.52 L13.92 4.85 L15.70 5.59 L17.64 4.23 L19.77 6.36 L18.41 8.30 L19.15 10.08 L21.48 10.50 L21.48 13.50 L19.15 13.92 L18.41 15.70 L19.77 17.64 L17.64 19.77 L15.70 18.41 L13.92 19.15 L13.50 21.48 L10.50 21.48 L10.08 19.15 L8.30 18.41 L6.36 19.77 L4.23 17.64 L5.59 15.70 L4.85 13.92 L2.52 13.50 L2.52 10.50 L4.85 10.08 L5.59 8.30 L4.23 6.36 L6.36 4.23 L8.30 5.59Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></button>
+          <div id="admin-list" class="menu-list" role="menu" hidden>
+            <div class="menu-label">Admin</div>
+            <button id="users-btn" class="menu-item" type="button" role="menuitem">Users</button>
+          </div>
+        </div>
+        <!-- Account menu: who is signed in, Settings, Log out. -->
+        <div id="account-menu" class="menu">
+          <button id="account-btn" class="icon-btn topbar-icon" type="button" aria-label="Account" title="Account" aria-haspopup="menu" aria-expanded="false" aria-controls="account-list"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 20.5c0-4.1 3.6-6.5 8-6.5s8 2.4 8 6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+          <div id="account-list" class="menu-list" role="menu" hidden>
+            <div class="menu-label">Signed in as <strong id="username"></strong></div>
+            <button id="settings-btn" class="menu-item" type="button" role="menuitem">Settings</button>
+            <div class="menu-sep" role="separator"></div>
+            <button id="logout-btn" class="menu-item" type="button" role="menuitem">Log out</button>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -44,7 +58,22 @@
         <button id="submit-btn" type="submit" disabled>Transcribe</button>
       </form>
       <div id="progress" class="progress" hidden>
-        <div class="spinner"></div>
+        <!-- Busy icon: app.js sets data-kind to audio, video or image. -->
+        <div id="progress-icon" class="busy" data-kind="audio" aria-hidden="true">
+          <svg class="busy-audio" viewBox="0 0 48 32" width="48" height="32"><rect x="3.2" y="6" width="2.6" height="20" rx="1.3" style="animation-delay:0.00s"/><rect x="8.2" y="6" width="2.6" height="20" rx="1.3" style="animation-delay:-0.12s"/><rect x="13.2" y="6" width="2.6" height="20" rx="1.3" style="animation-delay:-0.24s"/><rect x="18.2" y="6" width="2.6" height="20" rx="1.3" style="animation-delay:-0.36s"/><rect x="23.2" y="6" width="2.6" height="20" rx="1.3" style="animation-delay:-0.48s"/><rect x="28.2" y="6" width="2.6" height="20" rx="1.3" style="animation-delay:-0.60s"/><rect x="33.2" y="6" width="2.6" height="20" rx="1.3" style="animation-delay:-0.72s"/><rect x="38.2" y="6" width="2.6" height="20" rx="1.3" style="animation-delay:-0.84s"/><rect x="43.2" y="6" width="2.6" height="20" rx="1.3" style="animation-delay:-0.96s"/></svg>
+          <svg class="busy-video" viewBox="0 0 48 32" width="48" height="32">
+            <defs><clipPath id="film-clip"><rect x="2" y="4" width="44" height="24" rx="3"/></clipPath></defs>
+            <g clip-path="url(#film-clip)"><g class="film-move"><g class="film-holes"><rect x="-5.75" y="6.5" width="3.5" height="3" rx="0.8"/><rect x="-5.75" y="22.5" width="3.5" height="3" rx="0.8"/><rect x="2.25" y="6.5" width="3.5" height="3" rx="0.8"/><rect x="2.25" y="22.5" width="3.5" height="3" rx="0.8"/><rect x="10.25" y="6.5" width="3.5" height="3" rx="0.8"/><rect x="10.25" y="22.5" width="3.5" height="3" rx="0.8"/><rect x="18.25" y="6.5" width="3.5" height="3" rx="0.8"/><rect x="18.25" y="22.5" width="3.5" height="3" rx="0.8"/><rect x="26.25" y="6.5" width="3.5" height="3" rx="0.8"/><rect x="26.25" y="22.5" width="3.5" height="3" rx="0.8"/><rect x="34.25" y="6.5" width="3.5" height="3" rx="0.8"/><rect x="34.25" y="22.5" width="3.5" height="3" rx="0.8"/><rect x="42.25" y="6.5" width="3.5" height="3" rx="0.8"/><rect x="42.25" y="22.5" width="3.5" height="3" rx="0.8"/><rect x="50.25" y="6.5" width="3.5" height="3" rx="0.8"/><rect x="50.25" y="22.5" width="3.5" height="3" rx="0.8"/><rect x="58.25" y="6.5" width="3.5" height="3" rx="0.8"/><rect x="58.25" y="22.5" width="3.5" height="3" rx="0.8"/></g><g class="film-frames"><rect x="-13" y="12" width="12" height="8" rx="1"/><rect x="3" y="12" width="12" height="8" rx="1"/><rect x="19" y="12" width="12" height="8" rx="1"/><rect x="35" y="12" width="12" height="8" rx="1"/><rect x="51" y="12" width="12" height="8" rx="1"/></g></g></g>
+            <rect class="film-edge" x="2" y="4" width="44" height="24" rx="3"/>
+          </svg>
+          <svg class="busy-image" viewBox="0 0 48 32" width="48" height="32">
+            <defs><clipPath id="scan-clip"><rect x="6" y="3" width="36" height="26" rx="3"/></clipPath></defs>
+            <circle class="img-line" cx="16.5" cy="11" r="3"/>
+            <polyline class="img-line" points="8,26 18,16 24,21.5 30,13.5 40,26"/>
+            <g clip-path="url(#scan-clip)"><g class="scan-move"><rect class="scan-glow" x="6" y="-3" width="36" height="6"/><rect class="scan-bar" x="6" y="2.4" width="36" height="1.6"/></g></g>
+            <rect class="img-line" x="6" y="3" width="36" height="26" rx="3"/>
+          </svg>
+        </div>
         <span id="progress-text">Working…</span>
       </div>
       <p id="error" class="error" hidden></p>
@@ -53,7 +82,7 @@
     <section class="card">
       <div class="section-head">
         <h2>Transcripts</h2>
-        <button id="refresh-btn" class="link-btn" type="button">Refresh</button>
+        <button id="refresh-btn" class="icon-btn refresh-btn" type="button" aria-label="Refresh the list" title="Refresh the list"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M20 4v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
       <ul id="transcript-list" class="transcript-list"></ul>
       <p id="empty" class="muted" hidden>No transcripts yet.</p>
@@ -65,7 +94,7 @@
     <div class="viewer-box">
       <div class="viewer-head">
         <h3 id="viewer-title">Transcript</h3>
-        <button id="viewer-close" class="link-btn" type="button">Close</button>
+        <button id="viewer-close" class="icon-btn close-btn" type="button" aria-label="Close" title="Close"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
       </div>
       <p id="viewer-meta" class="muted"></p>
       <pre id="viewer-text" class="viewer-text"></pre>
@@ -88,20 +117,21 @@
     </div>
   </div>
 
-  <!-- Account: change your own password -->
-  <div id="account" class="viewer" hidden>
+  <!-- Settings: the signed-in user's own account settings -->
+  <div id="settings" class="viewer" hidden>
     <div class="viewer-box narrow">
       <div class="viewer-head">
-        <h3>Change password</h3>
-        <button id="account-close" class="link-btn" type="button">Close</button>
+        <h3>Settings</h3>
+        <button id="settings-close" class="icon-btn close-btn" type="button" aria-label="Close" title="Close"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
       </div>
-      <form id="account-form" class="form">
+      <form id="settings-form" class="form">
+        <h4 class="form-title">Change password</h4>
         <label>Current password<input id="acc-old" type="password" autocomplete="current-password" required /></label>
         <label>New password<input id="acc-new" type="password" autocomplete="new-password" minlength="12" required /></label>
         <label>Repeat new password<input id="acc-new2" type="password" autocomplete="new-password" minlength="12" required /></label>
-        <div class="form-actions"><button type="submit">Change password</button></div>
         <p class="muted note">At least 12 characters, with an uppercase letter, a lowercase letter and a digit.</p>
-        <p id="account-msg" class="error" hidden></p>
+        <div class="form-actions"><button type="submit">Change password</button></div>
+        <p id="settings-msg" class="error" hidden></p>
       </form>
     </div>
   </div>
@@ -111,7 +141,7 @@
     <div class="viewer-box">
       <div class="viewer-head">
         <h3 id="users-title">Users</h3>
-        <button id="users-close" class="link-btn" type="button">Close</button>
+        <button id="users-close" class="icon-btn close-btn" type="button" aria-label="Close" title="Close"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
       </div>
 
       <div id="users-list-view" class="users-body">

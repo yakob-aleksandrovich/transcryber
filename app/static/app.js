@@ -33,7 +33,7 @@ function showApp(user) {
   $("app").hidden = false;
   $("user-box").hidden = false;
   $("username").textContent = user.username;
-  $("users-btn").hidden = !user.is_admin;
+  $("admin-menu").hidden = !user.is_admin;
 }
 
 $("login-form").addEventListener("submit", async (e) => {
@@ -62,7 +62,8 @@ $("login-form").addEventListener("submit", async (e) => {
 
 $("logout-btn").addEventListener("click", async () => {
   await fetch("/api/logout", { method: "POST" });
-  closeAccount();
+  closeMenus();
+  closeSettings();
   closeUsers();
   closeViewer();
   showLogin();
@@ -112,6 +113,47 @@ function twoClick(btn, confirmLabel, action) {
   return disarm;
 }
 
+// ---- Top bar menus (Admin, Account) ----------------------------------
+const MENUS = [
+  [$("admin-btn"), $("admin-list")],
+  [$("account-btn"), $("account-list")],
+];
+
+function closeMenus() {
+  for (const [btn, list] of MENUS) {
+    list.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+  }
+}
+
+for (const [btn, list] of MENUS) {
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation(); // the document click below would close it again
+    const open = list.hidden;
+    closeMenus();
+    if (open) {
+      list.hidden = false;
+      btn.setAttribute("aria-expanded", "true");
+      list.querySelector(".menu-item")?.focus();
+    }
+  });
+}
+
+// A click anywhere else, or choosing an item, closes the menu.
+document.addEventListener("click", closeMenus);
+
+// Escape closes an open menu, or else the dialog on top.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const openMenu = MENUS.find(([, list]) => !list.hidden);
+  if (openMenu) {
+    closeMenus();
+    openMenu[0].focus();
+  } else if (!$("users").hidden) closeUsers();
+  else if (!$("settings").hidden) closeSettings();
+  else if (!$("viewer").hidden) closeViewer();
+});
+
 // ---- File selection ----------------------------------------------------
 function setFile(file) {
   selectedFile = file || null;
@@ -148,6 +190,19 @@ dropzone.addEventListener("drop", (e) => {
   }
 });
 
+// "audio", "video" or "image": picks the busy icon. Uses the MIME type, else
+// the file extension; anything unknown counts as audio.
+const VIDEO_EXT = /\.(mp4|m4v|mov|mkv|webm|avi|wmv|mpe?g|3gp)$/i;
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i;
+function mediaKind(file) {
+  const type = (file?.type || "").split("/")[0];
+  if (type === "audio" || type === "video" || type === "image") return type;
+  const name = file?.name || "";
+  if (VIDEO_EXT.test(name)) return "video";
+  if (IMAGE_EXT.test(name)) return "image";
+  return "audio";
+}
+
 // ---- Upload + poll -----------------------------------------------------
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -155,6 +210,7 @@ form.addEventListener("submit", async (e) => {
 
   errorEl.hidden = true;
   submitBtn.disabled = true;
+  $("progress-icon").dataset.kind = mediaKind(selectedFile);
   progress.hidden = false;
   progressText.textContent = "Uploading…";
 
@@ -265,7 +321,19 @@ async function loadTranscripts() {
   }
 }
 
-$("refresh-btn").addEventListener("click", loadTranscripts);
+// Refresh: for transcripts made elsewhere (Telegram bot, another tab). The
+// icon turns once so a click shows it did something, even if nothing is new.
+$("refresh-btn").addEventListener("click", async () => {
+  const btn = $("refresh-btn");
+  btn.classList.remove("loading");
+  void btn.offsetWidth; // restart the animation on a quick second click
+  btn.classList.add("loading");
+  try {
+    await loadTranscripts();
+  } finally {
+    setTimeout(() => btn.classList.remove("loading"), 600);
+  }
+});
 
 // ---- Viewer ------------------------------------------------------------
 async function openViewer(id) {
@@ -345,7 +413,7 @@ const disarmDelete = twoClick($("viewer-delete"), "Click again to delete", async
   await loadTranscripts();
 });
 
-// ---- Account: change own password ------------------------------------
+// ---- Settings: change own password -----------------------------------
 function showFormMessage(el, text, ok = false) {
   el.textContent = text;
   el.classList.toggle("error", !ok);
@@ -353,27 +421,27 @@ function showFormMessage(el, text, ok = false) {
   el.hidden = false;
 }
 
-function openAccount() {
-  $("account-form").reset();
-  $("account-msg").hidden = true;
-  $("account").hidden = false;
+function openSettings() {
+  $("settings-form").reset();
+  $("settings-msg").hidden = true;
+  $("settings").hidden = false;
   $("acc-old").focus();
 }
 
-function closeAccount() {
-  $("account").hidden = true;
-  $("account-form").reset();
+function closeSettings() {
+  $("settings").hidden = true;
+  $("settings-form").reset();
 }
 
-$("account-btn").addEventListener("click", openAccount);
-$("account-close").addEventListener("click", closeAccount);
-$("account").addEventListener("click", (e) => {
-  if (e.target === $("account")) closeAccount();
+$("settings-btn").addEventListener("click", openSettings);
+$("settings-close").addEventListener("click", closeSettings);
+$("settings").addEventListener("click", (e) => {
+  if (e.target === $("settings")) closeSettings();
 });
 
-$("account-form").addEventListener("submit", async (e) => {
+$("settings-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const msg = $("account-msg");
+  const msg = $("settings-msg");
   if ($("acc-new").value !== $("acc-new2").value) {
     showFormMessage(msg, "The new passwords are not the same.");
     return;
@@ -388,7 +456,7 @@ $("account-form").addEventListener("submit", async (e) => {
       }),
     });
     if (!res.ok) throw new Error(await errorText(res, "Could not change the password."));
-    $("account-form").reset();
+    $("settings-form").reset();
     showFormMessage(msg, "Your password has been changed.", true);
   } catch (err) {
     showFormMessage(msg, err.message);
@@ -479,7 +547,7 @@ function showUserForm(user = null) {
   const note = $("uf-password-note");
   note.hidden = false;
   if (!user) note.textContent = PASSWORD_RULE;
-  else if (isSelf) note.textContent = "Change your own password under Account.";
+  else if (isSelf) note.textContent = "Change your own password under Account → Settings.";
   else note.textContent = "Leave empty to keep the current password. " + PASSWORD_RULE;
   $("uf-telegram").value = user?.telegram_id ?? "";
   $("uf-admin").checked = !!user?.is_admin;
