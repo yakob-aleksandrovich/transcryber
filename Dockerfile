@@ -7,7 +7,7 @@
 # :latest / :latest-dev, so there is no version tag to pin). Refresh with:
 #   docker buildx imagetools inspect cgr.dev/chainguard/wolfi-base:latest
 # then update the sha256 below (and `docker pull` it so the new digest is local).
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:833c48f1faf32c90e6f9501a2410a9aa28ceb2c594102edd4470053c30efa089
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd
 
 # python-3.12 / py3.12-pip: the interpreter + pip.
 # libstdc++, libgomp: REQUIRED at runtime by ctranslate2 / onnxruntime (OpenMP).
