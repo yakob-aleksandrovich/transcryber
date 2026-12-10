@@ -36,7 +36,8 @@ HELP_TEXT = (
     "Send me a voice message, an audio file or a video, and I will send back "
     "the transcript. Send me a picture, and I will send back the text in it. "
     "For the best result, send pictures as a file (Telegram makes photos "
-    "smaller). Files can be at most 20 MB."
+    "smaller). Telegram lets me download files of at most 20 MB; please use "
+    "the Transcryber web app for bigger files."
 )
 
 
@@ -138,7 +139,7 @@ def _handle_message(message: dict) -> None:
         _send_text(
             chat_id,
             f"This file is {size / 1024 / 1024:.0f} MB. Telegram lets me download "
-            "files of at most 20 MB. Please use the web app for bigger files.",
+            "files of at most 20 MB. Please use the Transcryber web app for bigger files.",
             msg_id,
         )
         return
