@@ -13,7 +13,8 @@
 #   docker compose --profile bundled-db up -d --build
 #
 # With an Ollama server for paragraph splitting (local testing; see
-# docs/operations.md), set paragraphs.ollama_url: "http://ollama:11434" and run:
+# docs/operations.md), set ollama.url: "http://ollama:11434" and
+# paragraphs.embedding_model: bge-m3, then run:
 #   docker compose --profile ollama up -d --build
 #
 # Create a user:
@@ -69,7 +70,7 @@ services:
   # Ollama for paragraph splitting (embeddings) — opt in with:
   #   docker compose --profile ollama up
   # Meant for local testing. In production run Ollama as its own service and
-  # set paragraphs.ollama_url to its address. No host port: only the app can
+  # set ollama.url to its address. No host port: only the app can
   # reach it, at http://ollama:11434. The app downloads the model on startup.
   #
   # Runs as nonroot (65532), like a hardened deploy. Ollama keeps its models and

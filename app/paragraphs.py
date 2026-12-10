@@ -6,7 +6,7 @@ paragraph may only start after a piece that ends a sentence.
 
 There are two ways to choose where paragraphs start:
 
-- **Embeddings** (when `paragraphs.ollama_url` is set): an embedding model
+- **Embeddings** (when `ollama.url` and `paragraphs.embedding_model` are set): an embedding model
   (served by Ollama) turns each piece into a vector. Where the meaning of the
   pieces before a point differs most from the pieces after it, a new topic or
   speaker probably starts. This is worked out once, after transcription, and

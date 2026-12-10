@@ -73,7 +73,7 @@ by going back to an older version of the app.
 Paragraph splitting with embeddings (see
 [configuration.md](configuration.md#paragraphs-optional)) needs an
 [Ollama](https://ollama.com) server. Run it as its own container and set its
-URL as `paragraphs.ollama_url`. Other apps can use the same Ollama server.
+URL as `ollama.url`, and set `paragraphs.embedding_model: bge-m3`. Other apps can use the same Ollama server.
 
 - **Memory:** `bge-m3` needs about 1.3 GB while loaded. Ollama unloads it after
   `keep_alive` (default 5 minutes) with no requests. An idle Ollama uses about
@@ -95,7 +95,7 @@ URL as `paragraphs.ollama_url`. Other apps can use the same Ollama server.
 
 For local testing, `docker-compose.yml` has an `ollama` service. Start it with
 `docker compose --profile ollama up -d` and set
-`ollama_url: "http://ollama:11434"`.
+`ollama.url: "http://ollama:11434"`.
 
 The same Ollama server can also run a vision model for image OCR
 (`ocr.vision_model`, see [configuration.md](configuration.md#text-from-images-ocr)).

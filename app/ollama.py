@@ -6,7 +6,9 @@ Used for two optional things:
   (app/ocr.py).
 
 Ollama runs as its own service (its own container, possibly shared with other
-apps); Transcryber only needs its URL. With no URL configured, that use is off.
+apps); Transcryber only needs its URL (`ollama.url`). The URL alone turns
+nothing on: each use is on only when its own model is set too. If Ollama is
+down, both uses fall back (heuristic paragraphs, Tesseract text).
 """
 
 import base64
@@ -38,12 +40,12 @@ class OllamaUnavailable(Exception):
 
 def enabled() -> bool:
     """Is Ollama set up for paragraph splitting?"""
-    return bool(config.PARAGRAPHS_OLLAMA_URL)
+    return bool(config.OLLAMA_URL and config.PARAGRAPHS_EMBEDDING_MODEL)
 
 
 def vision_enabled() -> bool:
     """Is a vision model set up for image OCR?"""
-    return bool(config.OCR_OLLAMA_URL and config.OCR_VISION_MODEL)
+    return bool(config.OLLAMA_URL and config.OCR_VISION_MODEL)
 
 
 def _check_retry(base_url: str) -> None:
@@ -65,8 +67,8 @@ def embed(texts: list[str]) -> list[list[float]]:
     failure, further calls fail at once for RETRY_SECONDS.
     """
     if not enabled():
-        raise OllamaUnavailable("no ollama_url configured")
-    base_url = config.PARAGRAPHS_OLLAMA_URL
+        raise OllamaUnavailable("embeddings not configured")
+    base_url = config.OLLAMA_URL
     _check_retry(base_url)
     vectors: list[list[float]] = []
     try:
@@ -102,7 +104,7 @@ def read_image(path: str, prompt: str) -> str:
     """
     if not vision_enabled():
         raise OllamaUnavailable("no vision model configured")
-    base_url = config.OCR_OLLAMA_URL
+    base_url = config.OLLAMA_URL
     _check_retry(base_url)
     with open(path, "rb") as f:
         image = base64.b64encode(f.read()).decode("ascii")
@@ -164,15 +166,18 @@ def ensure_model(base_url: str, model: str, purpose: str) -> None:
 
 def _ensure_models() -> None:
     if enabled():
-        ensure_model(config.PARAGRAPHS_OLLAMA_URL, config.PARAGRAPHS_EMBEDDING_MODEL, "embedding")
+        ensure_model(config.OLLAMA_URL, config.PARAGRAPHS_EMBEDDING_MODEL, "embedding")
     if vision_enabled():
-        ensure_model(config.OCR_OLLAMA_URL, config.OCR_VISION_MODEL, "vision")
+        ensure_model(config.OLLAMA_URL, config.OCR_VISION_MODEL, "vision")
 
 
 def start_ensure_model() -> None:
-    if not enabled():
-        logger.info("paragraphs.ollama_url not set: paragraphs use the heuristic.")
-    if not vision_enabled():
-        logger.info("ocr.vision_model not set: images are read with Tesseract only.")
+    if not config.OLLAMA_URL:
+        logger.info("ollama.url not set: paragraphs use the heuristic, images use Tesseract only.")
+    else:
+        if not enabled():
+            logger.info("paragraphs.embedding_model not set: paragraphs use the heuristic.")
+        if not vision_enabled():
+            logger.info("ocr.vision_model not set: images are read with Tesseract only.")
     if enabled() or vision_enabled():
         threading.Thread(target=_ensure_models, name="ollama-pull", daemon=True).start()

@@ -33,7 +33,7 @@
 - **Frontend:** a single static page in `app/static/` (login, upload, progress,
   list, view, download, copy, delete).
 - **Paragraphs:** `app/paragraphs.py` splits the text into sentences and groups
-  them into paragraphs. With `paragraphs.ollama_url` set, an embedding model
+  them into paragraphs. With `ollama.url` and `paragraphs.embedding_model` set, an embedding model
   (via Ollama, `app/ollama.py`) finds where the meaning shifts; the break
   positions are saved in `transcripts.paragraph_breaks` (JSON). Without it, or
   when Ollama is down, a heuristic is used when the transcript is shown: a

@@ -28,15 +28,16 @@ whisper:
   beam_size: 5                    # lower = faster, slightly less accurate
   vad_filter: true                # skip silence; helps paragraph breaks
 
-paragraphs:                       # optional, see below
-  ollama_url: ""                  # e.g. http://ollama:11434
-  embedding_model: bge-m3
+ollama:                           # optional, see below
+  url: ""                         # e.g. http://ollama:11434
+
+paragraphs:                       # see below
+  embedding_model: ""             # e.g. bge-m3; empty = heuristic
   keep_alive: 5m
 
 ocr:                              # text from images, see below
   languages: [eng, nld, spa, rus, kat]
   vision_model: ""                # optional Ollama vision model
-  ollama_url: ""                  # empty = same as paragraphs.ollama_url
   min_confidence: 60
   keep_alive: 5m
 
@@ -111,6 +112,32 @@ Other `whisper` settings:
 
 The current model and device are shown at `/api/status`.
 
+## Ollama (optional)
+
+[Ollama](https://ollama.com) runs extra models for two optional features:
+paragraph splitting with embeddings, and reading hard images with a vision
+model. It runs as its own container; Transcryber only needs its URL.
+
+```yaml
+ollama:
+  url: "http://ollama:11434"      # empty (the default) = no Ollama
+```
+
+The URL alone turns nothing on. Each feature uses Ollama only when its own
+model is set: `paragraphs.embedding_model` and `ocr.vision_model`. So you can
+set the URL and leave both features off, or turn on just one of them.
+
+When Ollama is down or slow to answer, nothing breaks: paragraphs use the
+heuristic, images keep Tesseract's text, and Transcryber tries Ollama again
+after a minute.
+
+**Older configs:** `paragraphs.ollama_url` and `ocr.ollama_url` still work when
+`ollama.url` is not set, but they are deprecated (a warning is logged). There
+is no default model any more: with only `paragraphs.ollama_url` set and no
+`embedding_model`, paragraphs use the heuristic. To move to the new setting,
+put the URL under `ollama.url`, remove the old keys, and set
+`paragraphs.embedding_model: bge-m3` if you use embeddings.
+
 ## Paragraphs (optional)
 
 Transcripts are shown and downloaded in paragraphs. There are two ways to find
@@ -124,11 +151,11 @@ the paragraph breaks:
 
 Settings, under `paragraphs:`:
 
-- `ollama_url`: the address of the Ollama server, for example
-  `http://ollama:11434`. Empty (the default): use the heuristic.
-- `embedding_model`: default `bge-m3`, a multilingual model (about 1.2 GB on
-  disk and in memory while loaded). At startup Transcryber asks Ollama to
-  download it if it is missing. This is done once and can take a few minutes.
+- `embedding_model`: empty (the default) = use the heuristic. Set it (and
+  [`ollama.url`](#ollama-optional)) to use embeddings. `bge-m3` is a good
+  choice: a multilingual model (about 1.2 GB on disk and in memory while
+  loaded). At startup Transcryber asks Ollama to download it if it is missing.
+  This is done once and can take a few minutes.
 - `keep_alive`: default `5m`. How long Ollama keeps the model in memory after
   the last request. `0` unloads it at once (each use then takes about 2 seconds
   longer); `-1` keeps it loaded.
@@ -164,13 +191,11 @@ Settings, under `ocr:`:
   Fewer languages make OCR faster. Only these five are in the image; to add one,
   add it to the `Dockerfile` (see the comment there) and rebuild.
 - `vision_model`: empty (the default) = Tesseract only. The name of a vision
-  model in Ollama. When Tesseract finds no text, or its average word confidence
+  model in Ollama (needs [`ollama.url`](#ollama-optional)). When Tesseract finds no text, or its average word confidence
   is below `min_confidence`, the vision model reads the image again and its
   text is used. Choose a model that is small enough for your memory and knows
   your languages. At startup Transcryber asks Ollama to download it if it is
   missing. On a CPU a vision model can take a minute or more per image.
-- `ollama_url`: the Ollama server for the vision model. Empty: the same as
-  `paragraphs.ollama_url`.
 - `min_confidence`: default `60` (0–100). Below this, Tesseract's text counts
   as poor and the vision model is asked (if there is one).
 - `keep_alive`: default `5m`. How long Ollama keeps the vision model in memory

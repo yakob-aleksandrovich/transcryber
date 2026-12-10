@@ -21,12 +21,17 @@ whisper:
   beam_size: 5
   vad_filter: true       # skip silence; also used to find paragraph breaks
 
-# Paragraph splitting (optional). With an Ollama URL, an embedding model finds
+# Ollama server (optional). The URL alone turns nothing on: paragraphs and OCR
+# each use Ollama only when their own model is set below. If Ollama is down,
+# they fall back (heuristic paragraphs, Tesseract text). See docs/configuration.md.
+ollama:
+  url: ""                # e.g. http://ollama:11434 ; empty = no Ollama
+
+# Paragraph splitting. With an embedding model (and ollama.url), the model finds
 # where the topic or speaker changes. Without one, a simple heuristic is used
 # (pauses and sentence count). See docs/configuration.md.
 paragraphs:
-  ollama_url: ""         # e.g. http://ollama:11434 ; empty = heuristic only
-  embedding_model: bge-m3  # multilingual; downloaded into Ollama on startup if missing
+  embedding_model: ""    # e.g. bge-m3 (multilingual); empty = heuristic only
   keep_alive: 5m         # how long Ollama keeps the model loaded after use (0 = unload at once)
 
 # Text from images (OCR). Tesseract always runs; it is built into the image.
@@ -35,7 +40,6 @@ paragraphs:
 ocr:
   languages: [eng, nld, spa, rus, kat]  # Tesseract codes; fewer = faster
   vision_model: ""       # Ollama vision model; empty = Tesseract only
-  ollama_url: ""         # empty = same as paragraphs.ollama_url
   min_confidence: 60     # below this (0-100), Tesseract's text counts as poor
   keep_alive: 5m
 
