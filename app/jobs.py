@@ -2,6 +2,10 @@
 
 One worker thread processes one file at a time, so a low-resource box isn't
 swamped. Web uploads and Telegram messages wait in the same queue.
+
+A job is audio or video (transcribed by Whisper) or an image (text read by
+OCR, app/ocr.py). Which one is decided by the file's content, not its name.
+The kind is saved with the transcript ("audio", "video" or "image").
 """
 
 import logging
@@ -12,7 +16,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
 
-from . import paragraphs, storage
+from . import ocr, paragraphs, storage
 from .config import DATA_DIR
 from .transcribe import UnsupportedMediaError, transcribe_file
 
@@ -44,7 +48,7 @@ def submit(
     user_id: int,
     on_done: DoneCallback | None = None,
 ) -> None:
-    """Queue a transcription. The audio file is deleted when the job ends."""
+    """Queue a transcription or OCR. The file is deleted when the job ends."""
     with jobs_lock:
         jobs[job_id] = {"status": "queued", "filename": original_name, "user_id": user_id}
     executor.submit(_run_job, job_id, audio_path, original_name, user_id, on_done)
@@ -63,14 +67,22 @@ def _run_job(
     user_id: int,
     on_done: DoneCallback | None,
 ) -> None:
+    try:
+        is_image = ocr.is_image(audio_path)
+    except OSError:
+        is_image = False  # transcribe_file reports the real problem
     with jobs_lock:
-        jobs[job_id]["status"] = "processing"
+        jobs[job_id].update(status="processing", kind="image" if is_image else "audio")
+    if is_image:
+        _run_ocr_job(job_id, audio_path, original_name, user_id, on_done)
+        return
     logger.info("Job %s: transcribing '%s'…", job_id, original_name)
     started = time.monotonic()
     try:
         result = transcribe_file(audio_path)
         # From start of processing to transcript ready; excludes queue wait.
         processing_seconds = round(time.monotonic() - started, 2)
+        kind = "video" if result["is_video"] else "audio"
         logger.info(
             "Job %s: done — %s, %.1fs of audio, %d chars, took %.1fs.",
             job_id,
@@ -95,23 +107,77 @@ def _run_job(
             segments=result["segments"],
             processing_seconds=processing_seconds,
             paragraph_breaks=breaks,
+            kind=kind,
+        )
+        with jobs_lock:
+            jobs[job_id].update(status="done", kind=kind, transcript_id=record["id"])
+    except UnsupportedMediaError as exc:
+        _fail(job_id, exc, user_error=True)
+    except Exception as exc:  # noqa: BLE001 - surface any failure to the UI
+        _fail(job_id, exc)
+    finally:
+        _remove(audio_path)
+    _finish(job_id, on_done)
+
+
+def _run_ocr_job(
+    job_id: str,
+    image_path: str,
+    original_name: str,
+    user_id: int,
+    on_done: DoneCallback | None,
+) -> None:
+    logger.info("Job %s: reading the text in image '%s'…", job_id, original_name)
+    started = time.monotonic()
+    try:
+        result = ocr.read_text(image_path)
+        processing_seconds = round(time.monotonic() - started, 2)
+        logger.info(
+            "Job %s: done — %s, %d chars, took %.1fs.",
+            job_id,
+            result["engine"],
+            len(result["text"]),
+            processing_seconds,
+        )
+        record = storage.save_transcript(
+            user_id=user_id,
+            original_name=original_name,
+            text=result["text"],
+            language=None,
+            duration=None,
+            segments=[],
+            processing_seconds=processing_seconds,
+            kind="image",
         )
         with jobs_lock:
             jobs[job_id].update(status="done", transcript_id=record["id"])
     except UnsupportedMediaError as exc:
+        _fail(job_id, exc, user_error=True)
+    except Exception as exc:  # noqa: BLE001 - surface any failure to the UI
+        _fail(job_id, exc)
+    finally:
+        _remove(image_path)
+    _finish(job_id, on_done)
+
+
+def _fail(job_id: str, exc: Exception, user_error: bool = False) -> None:
+    if user_error:
         # Expected user error (e.g. a video with no sound): no stack trace.
         logger.info("Job %s: rejected — %s", job_id, exc)
-        with jobs_lock:
-            jobs[job_id].update(status="error", error=str(exc), user_error=True)
-    except Exception as exc:  # noqa: BLE001 - surface any failure to the UI
+    else:
         logger.exception("Job %s: failed — %s", job_id, exc)
-        with jobs_lock:
-            jobs[job_id].update(status="error", error=str(exc))
-    finally:
-        try:
-            os.remove(audio_path)
-        except OSError:
-            pass
+    with jobs_lock:
+        jobs[job_id].update(status="error", error=str(exc), user_error=user_error)
+
+
+def _remove(path: str) -> None:
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def _finish(job_id: str, on_done: DoneCallback | None) -> None:
     if on_done:
         try:
             on_done(job_id, get(job_id))
@@ -127,6 +193,8 @@ def transcript_paragraphs(user_id: int, rec: dict) -> tuple[list[str], str]:
     """
     segments, text = rec["segments"], rec["text"] or ""
     breaks = rec.pop("paragraph_breaks", None)
+    if rec.get("kind") == "image":
+        return ocr.paragraphs(text), "image"
     if paragraphs.is_current(breaks, segments, text):
         return paragraphs.split_paragraphs(segments, text, breaks)
     try:

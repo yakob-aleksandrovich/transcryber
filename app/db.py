@@ -97,6 +97,9 @@ class Transcript(Base):
     # JSON: where paragraphs start, from the embedding model (app/paragraphs.py).
     # NULL until worked out; then the heuristic is used. Added in 0004.
     paragraph_breaks = Column(Text)
+    # "audio" or "video" (transcribed by Whisper), or "image" (text read by
+    # OCR, app/ocr.py; no segments, language or length). Added in 0006.
+    kind = Column(String(16), nullable=False, default="audio", server_default="audio")
 
     user = relationship("User", back_populates="transcripts")
 

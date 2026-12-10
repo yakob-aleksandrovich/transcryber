@@ -1,5 +1,8 @@
 """Telegram bot: send audio to the bot, get the transcript back.
 
+Images (photos, or image files) work too: the bot sends back the text in them
+(app/ocr.py).
+
 Uses long polling (getUpdates), so the app needs no public URL. Only users
 with a Telegram ID (set in the user manager) may use the bot; their
 transcripts are saved to their own account and also show up in the web UI.
@@ -31,7 +34,9 @@ RETRY_MIN, RETRY_MAX = 5, 300  # seconds to wait after a failed poll
 
 HELP_TEXT = (
     "Send me a voice message, an audio file or a video, and I will send back "
-    "the transcript. Files can be at most 20 MB."
+    "the transcript. Send me a picture, and I will send back the text in it. "
+    "For the best result, send pictures as a file (Telegram makes photos "
+    "smaller). Files can be at most 20 MB."
 )
 
 
@@ -89,8 +94,11 @@ def _send_document(
 
 # ---- Messages ----------------------------------------------------------
 def _media(message: dict) -> tuple[dict, str] | None:
-    """Return (file object, file name) for a message with audio, else None."""
+    """Return (file object, file name) for a message with audio, video or an image."""
     stamp = datetime.fromtimestamp(message.get("date") or time.time()).strftime("%Y-%m-%d %H.%M")
+    if message.get("photo"):
+        # Telegram sends several sizes of a photo; the last one is the largest.
+        return message["photo"][-1], f"Photo {stamp}.jpg"
     if "voice" in message:
         return message["voice"], f"Voice message {stamp}.ogg"
     if "video_note" in message:
@@ -142,7 +150,10 @@ def _handle_message(message: dict) -> None:
     _download(remote_path, audio_path)
 
     logger.info("Telegram: queued '%s' for user '%s' (job %s).", filename, username, job_id)
-    _send_text(chat_id, "Got it. I will send the transcript when it is ready.", msg_id)
+    if "photo" in message or (file_obj.get("mime_type") or "").startswith("image/"):
+        _send_text(chat_id, "Got it. I will send the text when it is ready.", msg_id)
+    else:
+        _send_text(chat_id, "Got it. I will send the transcript when it is ready.", msg_id)
 
     def on_done(_job_id: str, job: dict) -> None:
         _reply_with_result(chat_id, msg_id, user_id, job)
@@ -165,9 +176,13 @@ def _download(remote_path: str, local_path: str) -> None:
 
 def _reply_with_result(chat_id: int, msg_id: int | None, user_id: int, job: dict) -> None:
     """Runs in the job worker when the transcription is finished."""
+    is_image = job.get("kind") == "image"
     if job.get("status") != "done":
         if job.get("user_error"):
-            text = f"Sorry, I could not transcribe this. {job.get('error')}"
+            what = "read this picture" if is_image else "transcribe this"
+            text = f"Sorry, I could not {what}. {job.get('error')}"
+        elif is_image:
+            text = "Sorry, something went wrong while reading this picture."
         else:
             text = "Sorry, something went wrong while transcribing this file."
         _send_text(chat_id, text, msg_id)
@@ -176,12 +191,19 @@ def _reply_with_result(chat_id: int, msg_id: int | None, user_id: int, job: dict
     rec = storage.load_transcript(user_id, job["transcript_id"])
     if rec is None:  # deleted in the web UI in the meantime
         return
-    body = "\n\n".join(jobs.transcript_paragraphs(user_id, rec)[0]).strip()
-    minutes, seconds = divmod(round(rec.get("duration") or 0), 60)
-    header = f"Language: {rec.get('language')} · Length: {minutes}:{seconds:02d}"
+    if is_image:
+        # Keep the lines as in the picture: screenshots often are lists or chats.
+        body = (rec.get("text") or "").strip()
+        header = "Text from picture"
+        nothing = "I did not find any text in this picture."
+    else:
+        body = "\n\n".join(jobs.transcript_paragraphs(user_id, rec)[0]).strip()
+        minutes, seconds = divmod(round(rec.get("duration") or 0), 60)
+        header = f"Language: {rec.get('language')} · Length: {minutes}:{seconds:02d}"
+        nothing = "I did not hear any speech in this file."
 
     if not body:
-        _send_text(chat_id, f"{header}\n\nI did not hear any speech in this file.", msg_id)
+        _send_text(chat_id, f"{header}\n\n{nothing}", msg_id)
     elif len(header) + 2 + len(body) <= MAX_MESSAGE_CHARS:
         _send_text(chat_id, f"{header}\n\n{body}", msg_id)
     else:

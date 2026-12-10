@@ -29,6 +29,16 @@ paragraphs:
   embedding_model: bge-m3  # multilingual; downloaded into Ollama on startup if missing
   keep_alive: 5m         # how long Ollama keeps the model loaded after use (0 = unload at once)
 
+# Text from images (OCR). Tesseract always runs; it is built into the image.
+# Optional: a vision model in Ollama reads the image again when Tesseract finds
+# little or no text. See docs/configuration.md.
+ocr:
+  languages: [eng, nld, spa, rus, kat]  # Tesseract codes; fewer = faster
+  vision_model: ""       # Ollama vision model; empty = Tesseract only
+  ollama_url: ""         # empty = same as paragraphs.ollama_url
+  min_confidence: 60     # below this (0-100), Tesseract's text counts as poor
+  keep_alive: 5m
+
 # Telegram bot (optional). Users send audio to the bot and get the transcript
 # back. Empty bot_token = bot off. Who may use the bot is set per user with
 # a Telegram ID on their account (Users page, for admins). See docs/configuration.md.

@@ -162,7 +162,7 @@ function setFile(file) {
     dropzone.classList.add("has-file");
     submitBtn.disabled = false;
   } else {
-    dropzoneText.textContent = "Click to choose an audio or video file, or drop it here";
+    dropzoneText.textContent = "Click to choose an audio, video or image file, or drop it here";
     dropzone.classList.remove("has-file");
     submitBtn.disabled = true;
   }
@@ -191,9 +191,10 @@ dropzone.addEventListener("drop", (e) => {
 });
 
 // "audio", "video" or "image": picks the busy icon. Uses the MIME type, else
-// the file extension; anything unknown counts as audio.
+// the file extension; anything unknown counts as audio. (The server decides
+// by the file's content; job.kind then corrects the busy text if needed.)
 const VIDEO_EXT = /\.(mp4|m4v|mov|mkv|webm|avi|wmv|mpe?g|3gp)$/i;
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic)$/i;
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|heif|avif)$/i;
 function mediaKind(file) {
   const type = (file?.type || "").split("/")[0];
   if (type === "audio" || type === "video" || type === "image") return type;
@@ -238,7 +239,10 @@ function pollJob(jobId) {
         const res = await api(`/api/jobs/${jobId}`);
         const job = await res.json();
         if (job.status === "processing") {
-          progressText.textContent = "Transcribing… (this can take a while on CPU)";
+          progressText.textContent =
+            job.kind === "image"
+              ? "Reading the text in the image…"
+              : "Transcribing… (this can take a while on CPU)";
         } else if (job.status === "done") {
           clearInterval(timer);
           setFile(null);
@@ -293,12 +297,39 @@ function fmtLanguage(code) {
 
 function fmtMeta(t) {
   const bits = [];
+  const image = t.kind === "image";
   if (t.created_at) bits.push(new Date(t.created_at).toLocaleString());
+  if (image) bits.push("Text from image");
   if (t.language) bits.push(fmtLanguage(t.language));
   if (t.duration) bits.push(`Length ${fmtDuration(t.duration)}`);
   // Missing on transcripts made before processing time was recorded.
-  if (t.processing_seconds) bits.push(`Transcribed in ${fmtDuration(t.processing_seconds)}`);
+  if (t.processing_seconds) {
+    bits.push(`${image ? "Read" : "Transcribed"} in ${fmtDuration(t.processing_seconds)}`);
+  }
   return bits.join(" · ");
+}
+
+// Small icon in front of each name: waveform (audio), screen with a play
+// button (video) or picture (image). Same 24px grid and stroke as the others.
+const KIND_ICONS = {
+  audio:
+    '<path d="M3 10.5v3M7 7v10M11 4v16M15 8v8M19 10v4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+  video:
+    '<rect x="3" y="4.5" width="18" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>' +
+    '<path d="M10 8.8v6.4l5.2-3.2z" fill="currentColor" stroke="currentColor" stroke-width="1" stroke-linejoin="round"/>',
+  image:
+    '<rect x="3" y="4.5" width="18" height="15" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>' +
+    '<circle cx="8.5" cy="9.5" r="1.6" fill="currentColor"/>' +
+    '<path d="M4 18l5-5 3.5 3.2L16 12l4.5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+};
+const KIND_LABELS = { audio: "Audio", video: "Video", image: "Image" };
+
+function kindIcon(kind) {
+  const k = KIND_ICONS[kind] ? kind : "audio";
+  return (
+    `<svg class="t-kind" viewBox="0 0 24 24" width="16" height="16" role="img" aria-label="${KIND_LABELS[k]}">` +
+    `<title>${KIND_LABELS[k]}</title>${KIND_ICONS[k]}</svg>`
+  );
 }
 
 async function loadTranscripts() {
@@ -314,6 +345,7 @@ async function loadTranscripts() {
       <div class="t-meta"></div>
       <div class="t-preview"></div>`;
     li.querySelector(".t-name").textContent = t.original_name || "(untitled)";
+    li.querySelector(".t-name").insertAdjacentHTML("afterbegin", kindIcon(t.kind));
     li.querySelector(".t-meta").textContent = fmtMeta(t);
     li.querySelector(".t-preview").textContent = t.preview || "";
     li.addEventListener("click", () => openViewer(t.id));
@@ -343,6 +375,16 @@ async function openViewer(id) {
   currentViewerId = id;
   $("viewer-title").textContent = rec.original_name || "Transcript";
   $("viewer-meta").textContent = fmtMeta(rec);
+  // Text from an image has no subtitles, and "block" keeps its lines.
+  const image = rec.kind === "image";
+  $("viewer-subtitles").hidden = image;
+  $("viewer-subtitles").disabled = image;
+  $("viewer-format").querySelector('option[value="block"]').textContent = image
+    ? "Lines as in image"
+    : "Single block";
+  if (image && SUBTITLE_FORMATS.has($("viewer-format").value)) {
+    $("viewer-format").value = "paragraphs";
+  }
   currentRecord = rec;
   renderViewerText();
   $("viewer").hidden = false;

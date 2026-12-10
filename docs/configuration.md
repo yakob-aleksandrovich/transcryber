@@ -33,6 +33,13 @@ paragraphs:                       # optional, see below
   embedding_model: bge-m3
   keep_alive: 5m
 
+ocr:                              # text from images, see below
+  languages: [eng, nld, spa, rus, kat]
+  vision_model: ""                # optional Ollama vision model
+  ollama_url: ""                  # empty = same as paragraphs.ollama_url
+  min_confidence: 60
+  keep_alive: 5m
+
 telegram:                         # optional, see below
   bot_token: ""
 
@@ -138,12 +145,53 @@ How it works:
 
 For running Ollama, see [operations.md](operations.md#ollama-for-paragraphs).
 
+## Text from images (OCR)
+
+Upload an image (or send one to the Telegram bot) to get the text in it. The
+text is saved in the transcript list, with a picture icon. The image itself is
+deleted when the text is ready.
+
+[Tesseract](https://github.com/tesseract-ocr/tesseract) is built into the
+Docker image and always runs first. It is fast on a CPU and works well for
+screenshots and printed documents. It is weak on handwriting and on photos of
+text at an angle or on a busy background. Formats: PNG, JPEG, WebP, GIF, TIFF,
+BMP, JPEG 2000. HEIC/AVIF (iPhone photos) are not supported; send them as JPEG.
+
+Settings, under `ocr:`:
+
+- `languages`: default `[eng, nld, spa, rus, kat]` (English, Dutch, Spanish,
+  Russian, Georgian). Tesseract language codes, all used at the same time.
+  Fewer languages make OCR faster. Only these five are in the image; to add one,
+  add it to the `Dockerfile` (see the comment there) and rebuild.
+- `vision_model`: empty (the default) = Tesseract only. The name of a vision
+  model in Ollama. When Tesseract finds no text, or its average word confidence
+  is below `min_confidence`, the vision model reads the image again and its
+  text is used. Choose a model that is small enough for your memory and knows
+  your languages. At startup Transcryber asks Ollama to download it if it is
+  missing. On a CPU a vision model can take a minute or more per image.
+- `ollama_url`: the Ollama server for the vision model. Empty: the same as
+  `paragraphs.ollama_url`.
+- `min_confidence`: default `60` (0–100). Below this, Tesseract's text counts
+  as poor and the vision model is asked (if there is one).
+- `keep_alive`: default `5m`. How long Ollama keeps the vision model in memory
+  after the last request.
+
+If Ollama fails, Tesseract's text is kept.
+
+In the viewer, **Paragraphs** joins the lines of each paragraph, and **Lines
+as in image** keeps the lines as they are in the image. There are no subtitles
+for text from an image.
+
 ## Telegram bot (optional)
 
 Users can send a voice message, an audio file or a video to a Telegram bot.
 The bot replies with the transcript, in paragraphs. A short transcript comes
 back as a message; a long one (over about 4000 characters) comes back as a
 `.txt` file. The transcript is also saved in the user's history in the web app.
+
+Users can also send a picture (as a photo or as a file); the bot replies with
+the text in it, with the lines as in the picture. Telegram makes photos smaller,
+so pictures sent as a file give better OCR.
 
 Set it up:
 

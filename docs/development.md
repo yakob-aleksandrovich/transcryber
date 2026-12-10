@@ -11,6 +11,14 @@
   extracts the audio track from video files. No system `ffmpeg` is needed. Before
   transcribing, the app checks that the file has an audio stream and rejects it
   with a clear message if not.
+- **Image OCR:** `app/ocr.py`. The job worker checks the first bytes of each
+  upload; an image goes to OCR instead of Whisper. Tesseract (the `tesseract`
+  program, TSV output) gives the text with its lines and paragraphs and a
+  confidence per word. With `ocr.vision_model` set, a vision model in Ollama
+  reads the image again when Tesseract's text is empty or poor. Saved as a
+  transcript with `kind = "image"` and no segments, language or length.
+  Whisper transcripts get `kind = "audio"` or `"video"`; a file counts as video
+  when it has a picture stream that is not cover art (`attached_pic`).
 - **Auth:** signed session cookies (Starlette `SessionMiddleware`); passwords
   hashed with bcrypt. Every `/api/*` route except `login` needs a signed-in user;
   `/api/users*` needs an admin.

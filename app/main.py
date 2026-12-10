@@ -182,13 +182,18 @@ def download_transcript(
     format: str = Query("paragraphs", pattern="^(paragraphs|block|srt|vtt)$"),
     user: dict = Depends(current_user),
 ):
-    """Download as text (`paragraphs` or `block`) or subtitles (`srt` or `vtt`)."""
+    """Download as text (`paragraphs` or `block`) or subtitles (`srt` or `vtt`).
+
+    For text from an image, `block` keeps the lines as they are in the image.
+    """
     rec = storage.load_transcript(user["id"], tid)
     if not rec:
         raise HTTPException(status_code=404, detail="Transcript not found")
     stem = Path(rec.get("original_name") or tid).stem
     ext, media_type = "txt", "text/plain"
     if format in SUBTITLE_FORMATS:
+        if rec.get("kind") == "image":
+            raise HTTPException(status_code=400, detail="Text from an image has no subtitles")
         build, ext, media_type = SUBTITLE_FORMATS[format]
         text = build(rec["segments"])
     elif format == "paragraphs":

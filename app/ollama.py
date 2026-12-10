@@ -1,10 +1,15 @@
-"""Small client for an Ollama server that serves the embedding model.
+"""Small client for an Ollama server.
 
-Used for paragraph splitting (app/paragraphs.py). Ollama runs as its own
-service (its own container, possibly shared with other apps); Transcryber only
-needs its URL. With no URL configured, everything here is switched off.
+Used for two optional things:
+- paragraph splitting with an embedding model (app/paragraphs.py);
+- reading text from images with a vision model, when Tesseract does poorly
+  (app/ocr.py).
+
+Ollama runs as its own service (its own container, possibly shared with other
+apps); Transcryber only needs its URL. With no URL configured, that use is off.
 """
 
+import base64
 import logging
 import threading
 import time
@@ -17,11 +22,13 @@ logger = logging.getLogger("transcryber.ollama")
 
 CONNECT_TIMEOUT = 3  # seconds; keeps a view fast when Ollama is down
 READ_TIMEOUT = 300  # seconds; a cold model load plus a long transcript
+VISION_READ_TIMEOUT = 900  # seconds; a vision model on CPU is slow
 PULL_TIMEOUT = 3600  # seconds; downloading a model can take a while
 BATCH_SIZE = 64  # pieces per embedding request
 RETRY_SECONDS = 60  # after a failure, don't try again for this long
 
-_retry_after = 0.0
+# Per server URL: don't call it again before this time (after a failure).
+_retry_after: dict[str, float] = {}
 _lock = threading.Lock()
 
 
@@ -30,11 +37,24 @@ class OllamaUnavailable(Exception):
 
 
 def enabled() -> bool:
+    """Is Ollama set up for paragraph splitting?"""
     return bool(config.PARAGRAPHS_OLLAMA_URL)
 
 
-def _url(path: str) -> str:
-    return config.PARAGRAPHS_OLLAMA_URL + path
+def vision_enabled() -> bool:
+    """Is a vision model set up for image OCR?"""
+    return bool(config.OCR_OLLAMA_URL and config.OCR_VISION_MODEL)
+
+
+def _check_retry(base_url: str) -> None:
+    with _lock:
+        if time.monotonic() < _retry_after.get(base_url, 0.0):
+            raise OllamaUnavailable("failed recently; will try again later")
+
+
+def _mark_failed(base_url: str) -> None:
+    with _lock:
+        _retry_after[base_url] = time.monotonic() + RETRY_SECONDS
 
 
 def embed(texts: list[str]) -> list[list[float]]:
@@ -44,18 +64,16 @@ def embed(texts: list[str]) -> list[list[float]]:
     long after the last use. Raises OllamaUnavailable on any failure; after a
     failure, further calls fail at once for RETRY_SECONDS.
     """
-    global _retry_after
     if not enabled():
         raise OllamaUnavailable("no ollama_url configured")
-    with _lock:
-        if time.monotonic() < _retry_after:
-            raise OllamaUnavailable("failed recently; will try again later")
+    base_url = config.PARAGRAPHS_OLLAMA_URL
+    _check_retry(base_url)
     vectors: list[list[float]] = []
     try:
         for i in range(0, len(texts), BATCH_SIZE):
             batch = texts[i : i + BATCH_SIZE]
             r = requests.post(
-                _url("/api/embed"),
+                base_url + "/api/embed",
                 json={
                     "model": config.PARAGRAPHS_EMBEDDING_MODEL,
                     "input": batch,
@@ -70,50 +88,91 @@ def embed(texts: list[str]) -> list[list[float]]:
                 raise OllamaUnavailable(f"expected {len(batch)} vectors, got {len(got)}")
             vectors.extend(got)
     except (requests.RequestException, KeyError, ValueError, OllamaUnavailable) as exc:
-        with _lock:
-            _retry_after = time.monotonic() + RETRY_SECONDS
+        _mark_failed(base_url)
         if isinstance(exc, OllamaUnavailable):
             raise
         raise OllamaUnavailable(str(exc)) from exc
     return vectors
 
 
-def ensure_model() -> None:
-    """Download the embedding model into Ollama if it isn't there yet.
+def read_image(path: str, prompt: str) -> str:
+    """Ask the vision model about an image file; return its answer.
+
+    Raises OllamaUnavailable on any failure (same retry rule as `embed`).
+    """
+    if not vision_enabled():
+        raise OllamaUnavailable("no vision model configured")
+    base_url = config.OCR_OLLAMA_URL
+    _check_retry(base_url)
+    with open(path, "rb") as f:
+        image = base64.b64encode(f.read()).decode("ascii")
+    try:
+        r = requests.post(
+            base_url + "/api/chat",
+            json={
+                "model": config.OCR_VISION_MODEL,
+                "messages": [{"role": "user", "content": prompt, "images": [image]}],
+                "stream": False,
+                "keep_alive": config.OCR_KEEP_ALIVE,
+                # Copy the text, don't be creative.
+                "options": {"temperature": 0},
+            },
+            timeout=(CONNECT_TIMEOUT, VISION_READ_TIMEOUT),
+        )
+        if r.status_code != 200:
+            raise OllamaUnavailable(f"HTTP {r.status_code}: {r.text[:200]}")
+        return r.json()["message"]["content"]
+    except (requests.RequestException, KeyError, TypeError, ValueError, OllamaUnavailable) as exc:
+        _mark_failed(base_url)
+        if isinstance(exc, OllamaUnavailable):
+            raise
+        raise OllamaUnavailable(str(exc)) from exc
+
+
+def ensure_model(base_url: str, model: str, purpose: str) -> None:
+    """Download a model into Ollama if it isn't there yet.
 
     Runs once at startup, in a background thread. A pull of a model that is
     already present returns quickly, but we check first to keep the log quiet.
     """
-    global _retry_after
-    model = config.PARAGRAPHS_EMBEDDING_MODEL
     try:
-        r = requests.post(_url("/api/show"), json={"model": model}, timeout=(CONNECT_TIMEOUT, 30))
+        r = requests.post(base_url + "/api/show", json={"model": model}, timeout=(CONNECT_TIMEOUT, 30))
         if r.status_code == 200:
-            logger.info("Ollama at %s has embedding model '%s'.", config.PARAGRAPHS_OLLAMA_URL, model)
+            logger.info("Ollama at %s has %s model '%s'.", base_url, purpose, model)
             return
-        logger.info("Ollama: downloading embedding model '%s' (one time)…", model)
+        logger.info("Ollama: downloading %s model '%s' (one time)…", purpose, model)
         r = requests.post(
-            _url("/api/pull"),
+            base_url + "/api/pull",
             json={"model": model, "stream": False},
             timeout=(CONNECT_TIMEOUT, PULL_TIMEOUT),
         )
         if r.status_code != 200:
             logger.warning("Ollama: could not download '%s': HTTP %s %s", model, r.status_code, r.text[:200])
             return
-        logger.info("Ollama: embedding model '%s' is ready.", model)
+        logger.info("Ollama: %s model '%s' is ready.", purpose, model)
         with _lock:
-            _retry_after = 0.0
+            _retry_after.pop(base_url, None)
     except requests.RequestException as exc:
         logger.warning(
-            "Ollama at %s is not reachable (%s). Paragraphs use the heuristic "
-            "until it is; the model is downloaded on the next restart.",
-            config.PARAGRAPHS_OLLAMA_URL,
+            "Ollama at %s is not reachable (%s). The %s model is downloaded on "
+            "the next restart.",
+            base_url,
             exc,
+            purpose,
         )
 
 
-def start_ensure_model() -> None:
+def _ensure_models() -> None:
     if enabled():
-        threading.Thread(target=ensure_model, name="ollama-pull", daemon=True).start()
-    else:
+        ensure_model(config.PARAGRAPHS_OLLAMA_URL, config.PARAGRAPHS_EMBEDDING_MODEL, "embedding")
+    if vision_enabled():
+        ensure_model(config.OCR_OLLAMA_URL, config.OCR_VISION_MODEL, "vision")
+
+
+def start_ensure_model() -> None:
+    if not enabled():
         logger.info("paragraphs.ollama_url not set: paragraphs use the heuristic.")
+    if not vision_enabled():
+        logger.info("ocr.vision_model not set: images are read with Tesseract only.")
+    if enabled() or vision_enabled():
+        threading.Thread(target=_ensure_models, name="ollama-pull", daemon=True).start()

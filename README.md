@@ -12,6 +12,8 @@ service and no paid API. The speech recognition is
 - **Transcribe audio:** mp3, m4a, wav, ogg, flac and more.
 - **Transcribe video:** mp4, mov, mkv, webm and more. Transcryber takes the sound
   from the video and transcribes that.
+- **Read the text in an image:** screenshots, scans and photos of printed
+  text (PNG, JPEG, WebP and more), with Tesseract OCR.
 - **Use it in many languages:** Whisper detects the spoken language by itself.
 - **Keep your transcripts private:** each person signs in with their own account
   and sees only their own transcripts.

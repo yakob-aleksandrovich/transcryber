@@ -66,6 +66,19 @@ PARAGRAPHS_EMBEDDING_MODEL = _para.get("embedding_model") or "bge-m3"
 # like "5m", 0 to unload at once, or -1 to keep it loaded.
 PARAGRAPHS_KEEP_ALIVE = _para.get("keep_alive", "5m")
 
+# --- Image OCR -------------------------------------------------------------
+# Text from images (app/ocr.py). Tesseract always runs first. With a vision
+# model, Ollama reads the image again when Tesseract finds little or nothing.
+_ocr = _raw.get("ocr") or {}
+# Tesseract language codes. Each one makes OCR a little slower.
+OCR_LANGUAGES = [str(code) for code in (_ocr.get("languages") or ["eng", "nld", "spa", "rus", "kat"])]
+OCR_VISION_MODEL = (_ocr.get("vision_model") or "").strip()
+# Ollama for the vision model; by default the same server as for paragraphs.
+OCR_OLLAMA_URL = (_ocr.get("ollama_url") or PARAGRAPHS_OLLAMA_URL or "").rstrip("/")
+# Below this average word confidence (0-100), Tesseract's text counts as poor.
+OCR_MIN_CONFIDENCE = float(_ocr.get("min_confidence", 60))
+OCR_KEEP_ALIVE = _ocr.get("keep_alive", "5m")
+
 # --- HuggingFace -----------------------------------------------------------
 _hf = _raw.get("huggingface") or {}
 HF_TOKEN = _hf.get("token") or None

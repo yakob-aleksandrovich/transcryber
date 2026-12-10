@@ -112,15 +112,22 @@ class UnsupportedMediaError(ValueError):
     """
 
 
-def check_has_audio(path: str) -> None:
+def check_has_audio(path: str) -> bool:
     """Raise UnsupportedMediaError unless the file has a readable audio stream.
 
     Without this, a video with no audio track fails deep inside PyAV with an
     unhelpful "IndexError: tuple index out of range".
+
+    Returns True if the file is a video: it has a picture stream that is not
+    just cover art (an MP3 or M4A with an album picture is still audio).
     """
     try:
         with av.open(path) as container:
             has_audio = bool(container.streams.audio)
+            has_video = any(
+                not (stream.disposition & av.stream.Disposition.attached_pic)
+                for stream in container.streams.video
+            )
     except av.FFmpegError as exc:
         raise UnsupportedMediaError(
             "This file could not be read as audio or video."
@@ -129,14 +136,16 @@ def check_has_audio(path: str) -> None:
         raise UnsupportedMediaError(
             "This file has no audio track, so there is nothing to transcribe."
         )
+    return has_video
 
 
 def transcribe_file(path: str) -> dict:
-    """Transcribe an audio or video file; return text, language, duration, segments.
+    """Transcribe an audio or video file.
 
-    For video files, only the audio track is used (PyAV extracts it).
+    Returns text, language, duration, segments and is_video. For video files,
+    only the audio track is used (PyAV extracts it).
     """
-    check_has_audio(path)
+    is_video = check_has_audio(path)
     model = get_model()
     segments, info = model.transcribe(
         path,
@@ -163,4 +172,5 @@ def transcribe_file(path: str) -> dict:
         "language": info.language,
         "duration": round(info.duration, 2),
         "segments": seg_list,
+        "is_video": is_video,
     }

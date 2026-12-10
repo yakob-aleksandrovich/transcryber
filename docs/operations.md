@@ -97,6 +97,12 @@ For local testing, `docker-compose.yml` has an `ollama` service. Start it with
 `docker compose --profile ollama up -d` and set
 `ollama_url: "http://ollama:11434"`.
 
+The same Ollama server can also run a vision model for image OCR
+(`ocr.vision_model`, see [configuration.md](configuration.md#text-from-images-ocr)).
+Vision models are much bigger than `bge-m3`: check that the model fits in the
+container's memory limit (6 GB in `docker-compose.yml`). With
+`OLLAMA_MAX_LOADED_MODELS=1`, Ollama unloads one model to load the other.
+
 ## Processing
 
 Transcription runs in a background worker, **one file at a time**. Other uploads

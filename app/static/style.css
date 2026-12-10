@@ -280,6 +280,8 @@ button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); out
 }
 .transcript-list li:hover { border-color: var(--accent); }
 .transcript-list .t-name { font-weight: 600; color: var(--text); }
+/* Kind icon (audio, video, image) before each name in the list. */
+.transcript-list .t-kind { color: var(--accent); vertical-align: -3px; margin-right: 6px; }
 .transcript-list .t-meta { font-size: 0.8rem; color: var(--muted); margin: 2px 0 6px; }
 .transcript-list .t-preview { font-size: 0.9rem; color: var(--text); }
 

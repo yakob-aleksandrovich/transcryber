@@ -19,6 +19,7 @@ def save_transcript(
     segments,
     processing_seconds=None,
     paragraph_breaks=None,
+    kind="audio",
 ) -> dict:
     tid = uuid.uuid4().hex
     with SessionLocal() as session:
@@ -32,6 +33,7 @@ def save_transcript(
             text=text,
             segments=json.dumps(segments, ensure_ascii=False),
             paragraph_breaks=json.dumps(paragraph_breaks) if paragraph_breaks else None,
+            kind=kind,
         )
         session.add(rec)
         session.commit()
@@ -54,6 +56,7 @@ def list_transcripts(user_id) -> list[dict]:
                 "language": r.language,
                 "duration": r.duration,
                 "processing_seconds": r.processing_seconds,
+                "kind": r.kind,
                 "preview": (r.text or "")[:160],
             }
             for r in rows
@@ -76,6 +79,7 @@ def load_transcript(user_id, tid) -> dict | None:
             "language": r.language,
             "duration": r.duration,
             "processing_seconds": r.processing_seconds,
+            "kind": r.kind,
             "text": r.text,
             "segments": json.loads(r.segments) if r.segments else [],
             "paragraph_breaks": json.loads(r.paragraph_breaks) if r.paragraph_breaks else None,
