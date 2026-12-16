@@ -145,7 +145,10 @@ def job_status(job_id: str, user: dict = Depends(current_user)):
     if not job or job.get("user_id") != user["id"]:
         raise HTTPException(status_code=404, detail="Job not found")
     hidden = {"user_id", "user_error"}
-    return {"job_id": job_id, **{k: v for k, v in job.items() if k not in hidden}}
+    result = {"job_id": job_id, **{k: v for k, v in job.items() if k not in hidden}}
+    if job["status"] == "queued":
+        result["ahead"] = jobs.ahead(job_id)
+    return result
 
 
 @app.get("/api/transcripts")

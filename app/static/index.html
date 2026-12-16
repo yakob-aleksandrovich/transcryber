@@ -75,6 +75,9 @@
           </svg>
         </div>
         <span id="progress-text">Working…</span>
+        <span id="progress-percent" class="progress-percent"></span>
+        <!-- Audio and video only; an image has no percentage. -->
+        <div id="progress-bar" class="progress-bar" role="progressbar" aria-labelledby="progress-text" aria-valuemin="0" aria-valuemax="100"><div id="progress-fill" class="progress-fill"></div></div>
       </div>
       <p id="error" class="error" hidden></p>
     </section>

@@ -9,6 +9,7 @@ import logging
 import os
 import threading
 import time
+from typing import Callable
 
 import av
 from faster_whisper import WhisperModel
@@ -139,11 +140,15 @@ def check_has_audio(path: str) -> bool:
     return has_video
 
 
-def transcribe_file(path: str) -> dict:
+def transcribe_file(path: str, on_progress: Callable[[int], None] | None = None) -> dict:
     """Transcribe an audio or video file.
 
     Returns text, language, duration, segments and is_video. For video files,
     only the audio track is used (PyAV extracts it).
+
+    `on_progress(percent)` is called with 0 when the real transcription starts
+    (model loaded, audio read), then after each segment. Whisper works through
+    the audio in parts of up to 30 seconds, so the percentage goes up in steps.
     """
     is_video = check_has_audio(path)
     model = get_model()
@@ -156,6 +161,8 @@ def transcribe_file(path: str) -> dict:
         vad_parameters={"min_silence_duration_ms": 1000},
     )
 
+    if on_progress:
+        on_progress(0)
     seg_list = []
     texts = []
     for seg in segments:  # generator — consuming it runs the transcription
@@ -166,6 +173,8 @@ def transcribe_file(path: str) -> dict:
             "text": line,
         })
         texts.append(line)
+        if on_progress and info.duration > 0:
+            on_progress(min(100, int(100 * seg.end / info.duration)))
 
     return {
         "text": " ".join(texts).strip(),

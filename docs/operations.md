@@ -107,3 +107,9 @@ container's memory limit (6 GB in `docker-compose.yml`). With
 
 Transcription runs in a background worker, **one file at a time**. Other uploads
 wait in a queue. This keeps a small machine from being overloaded.
+
+The web page shows where a file is: how many files are before it (from all
+users, the Telegram bot too), then the percentage transcribed, then splitting
+into paragraphs (only with an embedding model). Whisper works through the audio
+in parts of up to 30 seconds, so the percentage goes up in steps, and a short
+file may show no percentage at all.

@@ -6,6 +6,11 @@ swamped. Web uploads and Telegram messages wait in the same queue.
 A job is audio or video (transcribed by Whisper) or an image (text read by
 OCR, app/ocr.py). Which one is decided by the file's content, not its name.
 The kind is saved with the transcript ("audio", "video" or "image").
+
+While a job has status "processing", its `phase` says what is going on:
+"preparing" (loading the model, reading the audio), "transcribing" (with
+`progress`, 0-100), "paragraphs" (only when embeddings are set up), or
+"reading" (the text in an image).
 """
 
 import logging
@@ -16,7 +21,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable
 
-from . import ocr, paragraphs, storage
+from . import ocr, ollama, paragraphs, storage
 from .config import DATA_DIR
 from .transcribe import UnsupportedMediaError, transcribe_file
 
@@ -51,13 +56,31 @@ def submit(
     """Queue a transcription or OCR. The file is deleted when the job ends."""
     with jobs_lock:
         jobs[job_id] = {"status": "queued", "filename": original_name, "user_id": user_id}
-    executor.submit(_run_job, job_id, audio_path, original_name, user_id, on_done)
+        # Inside the lock, so `jobs` has the same order as the queue (see ahead).
+        executor.submit(_run_job, job_id, audio_path, original_name, user_id, on_done)
 
 
 def get(job_id: str) -> dict | None:
     with jobs_lock:
         job = jobs.get(job_id)
         return dict(job) if job else None
+
+
+def ahead(job_id: str) -> int:
+    """How many files must finish before this one starts (from all users)."""
+    count = 0
+    with jobs_lock:
+        for other_id, job in jobs.items():
+            if other_id == job_id:
+                break
+            if job["status"] in ("queued", "processing"):
+                count += 1
+    return count
+
+
+def _update(job_id: str, **fields) -> None:
+    with jobs_lock:
+        jobs[job_id].update(fields)
 
 
 def _run_job(
@@ -71,15 +94,22 @@ def _run_job(
         is_image = ocr.is_image(audio_path)
     except OSError:
         is_image = False  # transcribe_file reports the real problem
-    with jobs_lock:
-        jobs[job_id].update(status="processing", kind="image" if is_image else "audio")
+    _update(
+        job_id,
+        status="processing",
+        kind="image" if is_image else "audio",
+        phase="reading" if is_image else "preparing",
+    )
     if is_image:
         _run_ocr_job(job_id, audio_path, original_name, user_id, on_done)
         return
     logger.info("Job %s: transcribing '%s'…", job_id, original_name)
     started = time.monotonic()
     try:
-        result = transcribe_file(audio_path)
+        result = transcribe_file(
+            audio_path,
+            on_progress=lambda pct: _update(job_id, phase="transcribing", progress=pct),
+        )
         # From start of processing to transcript ready; excludes queue wait.
         processing_seconds = round(time.monotonic() - started, 2)
         kind = "video" if result["is_video"] else "audio"
@@ -93,6 +123,8 @@ def _run_job(
         )
         # Paragraph breaks from the embedding model; None means the heuristic
         # is used for now and the transcript gets them on a later view.
+        if ollama.enabled():
+            _update(job_id, phase="paragraphs")
         try:
             breaks = paragraphs.compute_breaks(result["segments"], result["text"])
         except Exception:  # noqa: BLE001 - never lose a transcript over paragraphs

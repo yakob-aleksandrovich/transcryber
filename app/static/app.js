@@ -192,7 +192,7 @@ dropzone.addEventListener("drop", (e) => {
 
 // "audio", "video" or "image": picks the busy icon. Uses the MIME type, else
 // the file extension; anything unknown counts as audio. (The server decides
-// by the file's content; job.kind then corrects the busy text if needed.)
+// by the file's content; showJob then corrects the icon if needed.)
 const VIDEO_EXT = /\.(mp4|m4v|mov|mkv|webm|avi|wmv|mpe?g|3gp)$/i;
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|heif|avif)$/i;
 function mediaKind(file) {
@@ -211,9 +211,8 @@ form.addEventListener("submit", async (e) => {
 
   errorEl.hidden = true;
   submitBtn.disabled = true;
-  $("progress-icon").dataset.kind = mediaKind(selectedFile);
+  showProgress("Uploading…", null, mediaKind(selectedFile));
   progress.hidden = false;
-  progressText.textContent = "Uploading…";
 
   try {
     const body = new FormData();
@@ -232,33 +231,68 @@ form.addEventListener("submit", async (e) => {
   }
 });
 
-function pollJob(jobId) {
-  return new Promise((resolve, reject) => {
-    const timer = setInterval(async () => {
-      try {
-        const res = await api(`/api/jobs/${jobId}`);
-        const job = await res.json();
-        if (job.status === "processing") {
-          progressText.textContent =
-            job.kind === "image"
-              ? "Reading the text in the image…"
-              : "Transcribing… (this can take a while on CPU)";
-        } else if (job.status === "done") {
-          clearInterval(timer);
-          setFile(null);
-          fileInput.value = "";
-          await loadTranscripts();
-          resolve();
-        } else if (job.status === "error") {
-          clearInterval(timer);
-          reject(new Error(job.error || "Transcription failed"));
-        }
-      } catch (err) {
-        clearInterval(timer);
-        reject(err);
-      }
-    }, 1500);
-  });
+// The busy line: text, percentage (null = none yet) and bar. `kind` picks the
+// icon; leave it out to keep the current one. Images have no bar.
+function showProgress(text, percent = null, kind = null) {
+  const icon = $("progress-icon");
+  if (kind) icon.dataset.kind = kind;
+  progressText.textContent = text;
+  // At 100% only the full bar: "100%" would look finished, but it isn't yet.
+  $("progress-percent").textContent = percent === null || percent >= 100 ? "" : `${percent}%`;
+  const bar = $("progress-bar");
+  bar.hidden = icon.dataset.kind === "image";
+  if (percent === null) bar.removeAttribute("aria-valuenow");
+  else bar.setAttribute("aria-valuenow", percent);
+  $("progress-fill").style.width = `${percent ?? 0}%`;
+}
+
+// Show where a waiting or running job is (see app/jobs.py for the phases).
+function showJob(job) {
+  if (job.status === "queued") {
+    const n = job.ahead;
+    showProgress(n ? `Waiting: ${n} file${n === 1 ? "" : "s"} before yours` : "Starting…");
+    return;
+  }
+  // The server says "audio" for video too at this point, so only correct the
+  // icon when one side says image and the other does not.
+  const shown = $("progress-icon").dataset.kind;
+  const kind = (job.kind === "image") !== (shown === "image") ? job.kind : null;
+  if (job.phase === "reading") showProgress("Reading the text in the image…", null, kind);
+  else if (job.phase === "paragraphs") showProgress("Splitting into paragraphs…", 100, kind);
+  else if (job.phase === "preparing") showProgress("Preparing…", null, kind);
+  // No "0%": the first step can take a while, and a short file has only one.
+  else if (!job.progress) showProgress("Transcribing… (this can take a while on CPU)", null, kind);
+  else showProgress("Transcribing…", job.progress, kind);
+}
+
+// Ask for the job's state until it is done; throws if it fails or is lost.
+async function pollJob(jobId) {
+  while (true) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    let res = null;
+    try {
+      res = await api(`/api/jobs/${jobId}`);
+    } catch (err) {
+      if (!(err instanceof TypeError)) throw err; // TypeError = no connection
+    }
+    if (!res || res.status >= 500) {
+      // A short network problem, or the server is restarting: keep trying.
+      showProgress("No connection to the server, trying again…");
+      continue;
+    }
+    // Jobs are kept in memory, so a restarted server doesn't know them.
+    if (res.status === 404) throw new Error("This job was lost, please upload the file again.");
+    if (!res.ok) throw new Error(await errorText(res));
+    const job = await res.json();
+    if (job.status === "error") throw new Error(job.error || "Transcription failed");
+    if (job.status === "done") {
+      setFile(null);
+      fileInput.value = "";
+      await loadTranscripts();
+      return;
+    }
+    showJob(job);
+  }
 }
 
 function showError(msg) {
