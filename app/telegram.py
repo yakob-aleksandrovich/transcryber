@@ -175,6 +175,28 @@ def _download(remote_path: str, local_path: str) -> None:
         raise TelegramError(_redact(f"download: {exc}")) from None
 
 
+def _fmt_duration(seconds: float) -> str:
+    """Seconds as "m:ss", or "h:mm:ss" from one hour up (same as the web app)."""
+    minutes, secs = divmod(round(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+
+
+def _header(rec: dict) -> str:
+    """First line of a reply: language, length and how long the work took."""
+    if rec.get("kind") == "image":
+        bits, verb = ["Text from picture"], "Read"
+    else:
+        bits = [
+            f"Language: {rec.get('language')}",
+            f"Length: {_fmt_duration(rec.get('duration') or 0)}",
+        ]
+        verb = "Transcribed"
+    if rec.get("processing_seconds"):
+        bits.append(f"{verb} in {_fmt_duration(rec['processing_seconds'])}")
+    return " · ".join(bits)
+
+
 def _reply_with_result(chat_id: int, msg_id: int | None, user_id: int, job: dict) -> None:
     """Runs in the job worker when the transcription is finished."""
     is_image = job.get("kind") == "image"
@@ -192,15 +214,13 @@ def _reply_with_result(chat_id: int, msg_id: int | None, user_id: int, job: dict
     rec = storage.load_transcript(user_id, job["transcript_id"])
     if rec is None:  # deleted in the web UI in the meantime
         return
+    header = _header(rec)
     if is_image:
         # Keep the lines as in the picture: screenshots often are lists or chats.
         body = (rec.get("text") or "").strip()
-        header = "Text from picture"
         nothing = "I did not find any text in this picture."
     else:
         body = "\n\n".join(jobs.transcript_paragraphs(user_id, rec)[0]).strip()
-        minutes, seconds = divmod(round(rec.get("duration") or 0), 60)
-        header = f"Language: {rec.get('language')} · Length: {minutes}:{seconds:02d}"
         nothing = "I did not hear any speech in this file."
 
     if not body:
