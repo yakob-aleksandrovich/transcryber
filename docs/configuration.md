@@ -242,6 +242,10 @@ Good to know:
 - Telegram lets a bot download files of **at most 20 MB**. The bot tells the
   user when a file is too big; bigger files go through the web app.
 - Bot files wait in the same queue as web uploads (one file at a time).
+- While a file is handled, the bot shows a silent status message: the place in
+  the queue, then the percentage, updated about every 5 seconds. When the result
+  is sent, the status message is deleted. If the app restarts during a job, the
+  job is lost and its status message stays in the chat: send the file again.
 - Only one running copy of the app may use a given bot token. A second copy, or
   a webhook set on the token, makes Telegram refuse the polling (the log shows
   an error with code 409).

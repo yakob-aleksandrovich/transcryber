@@ -26,6 +26,9 @@
   CLI): at least one admin, no deleting yourself, unique Telegram IDs. At
   startup it creates the `admin:` user from config and imports the old
   `users:` list once (recorded in the `app_meta` table).
+- **Telegram bot:** `app/telegram.py` (long polling). `app/bot_status.py` makes
+  the status texts and decides when to update them; it knows nothing about
+  Telegram, so another bot can use it too.
 - **Storage:** SQLAlchemy models (`users`, `transcripts`, `app_meta`) on MySQL or SQLite,
   with Alembic migrations (see below).
   Each transcript belongs to one user. The uploaded file is deleted when the job

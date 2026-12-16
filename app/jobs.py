@@ -67,7 +67,10 @@ def get(job_id: str) -> dict | None:
 
 
 def ahead(job_id: str) -> int:
-    """How many files must finish before this one starts (from all users)."""
+    """How many files must finish before this one starts (from all users).
+
+    For a job that is not submitted yet, this counts all files in the queue.
+    """
     count = 0
     with jobs_lock:
         for other_id, job in jobs.items():

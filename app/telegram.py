@@ -9,6 +9,10 @@ transcripts are saved to their own account and also show up in the web UI.
 
 Files go through the normal job queue (app/jobs.py), one at a time, together
 with web uploads. The Bot API lets a bot download files of at most 20 MB.
+
+For each file the bot sends a silent status message and keeps it up to date
+(app/bot_status.py). The result is a new message, so the user is notified;
+after that the status message is deleted, so one reply per file remains.
 """
 
 import json
@@ -20,7 +24,7 @@ from pathlib import Path
 
 import requests
 
-from . import config, jobs, storage, users
+from . import bot_status, config, jobs, storage, users
 
 logger = logging.getLogger("transcryber.telegram")
 
@@ -73,11 +77,16 @@ def _call(method: str, http_timeout: float = 30, files=None, **params) -> object
     return body.get("result")
 
 
-def _send_text(chat_id: int, text: str, reply_to: int | None = None) -> None:
+def _send_text(
+    chat_id: int, text: str, reply_to: int | None = None, silent: bool = False
+) -> int:
+    """Send a message and return its id. `silent` = no sound on the phone."""
     params = {"chat_id": chat_id, "text": text}
+    if silent:
+        params["disable_notification"] = True
     if reply_to:
         params["reply_parameters"] = {"message_id": reply_to, "allow_sending_without_reply": True}
-    _call("sendMessage", **params)
+    return _call("sendMessage", **params)["message_id"]
 
 
 def _send_document(
@@ -151,15 +160,53 @@ def _handle_message(message: dict) -> None:
     _download(remote_path, audio_path)
 
     logger.info("Telegram: queued '%s' for user '%s' (job %s).", filename, username, job_id)
-    if "photo" in message or (file_obj.get("mime_type") or "").startswith("image/"):
-        _send_text(chat_id, "Got it. I will send the text when it is ready.", msg_id)
-    else:
-        _send_text(chat_id, "Got it. I will send the transcript when it is ready.", msg_id)
+    status_id = _send_status(chat_id, msg_id, job_id)
 
     def on_done(_job_id: str, job: dict) -> None:
-        _reply_with_result(chat_id, msg_id, user_id, job)
+        bot_status.untrack(job_id)
+        try:
+            _reply_with_result(chat_id, msg_id, user_id, job)
+        except Exception:
+            if status_id:
+                _edit_text(
+                    chat_id,
+                    status_id,
+                    "Sorry, I could not send the result here. Please look in the "
+                    "Transcryber web app.",
+                )
+            raise  # logged by the job worker
+        # Last, so a problem here can never cost the user the result.
+        if status_id:
+            _delete_message(chat_id, status_id)
 
     jobs.submit(job_id, audio_path, filename, user_id, on_done=on_done)
+
+
+def _send_status(chat_id: int, msg_id: int | None, job_id: str) -> int | None:
+    """Send the status message for a file and keep it up to date.
+
+    Returns its message id, or None if it could not be sent; the file is
+    handled anyway.
+    """
+    text = bot_status.status_text(job_id)
+    try:
+        status_id = _send_text(chat_id, text, msg_id, silent=True)
+    except TelegramError as exc:
+        logger.warning("Telegram: could not send a status message: %s", exc)
+        return None
+    bot_status.track(job_id, text, lambda new: _edit_text(chat_id, status_id, new))
+    return status_id
+
+
+def _edit_text(chat_id: int, message_id: int, text: str) -> None:
+    _call("editMessageText", chat_id=chat_id, message_id=message_id, text=text)
+
+
+def _delete_message(chat_id: int, message_id: int) -> None:
+    try:
+        _call("deleteMessage", chat_id=chat_id, message_id=message_id)
+    except TelegramError as exc:
+        logger.warning("Telegram: could not delete a status message: %s", exc)
 
 
 def _download(remote_path: str, local_path: str) -> None:
