@@ -388,17 +388,26 @@ async function loadTranscripts() {
 }
 
 // Refresh: for transcripts made elsewhere (Telegram bot, another tab). The
-// icon turns once so a click shows it did something, even if nothing is new.
-$("refresh-btn").addEventListener("click", async () => {
+// icon turns once to show it did something, even if nothing is new.
+async function refreshList() {
   const btn = $("refresh-btn");
   btn.classList.remove("loading");
-  void btn.offsetWidth; // restart the animation on a quick second click
+  void btn.offsetWidth; // restart the animation on a quick second refresh
   btn.classList.add("loading");
   try {
     await loadTranscripts();
   } finally {
     setTimeout(() => btn.classList.remove("loading"), 600);
   }
+}
+
+$("refresh-btn").addEventListener("click", refreshList);
+
+// Also refresh when the user comes back to this browser tab. Not on the login
+// screen. An open transcript stays as it is; only the list behind it changes.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || $("app").hidden) return;
+  refreshList().catch(() => {}); // e.g. no connection: keep the list we have
 });
 
 // ---- Viewer ------------------------------------------------------------
